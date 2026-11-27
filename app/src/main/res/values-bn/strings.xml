@@ -1,0 +1,186 @@
+<resources>
+    <string name="app_name">NexDrive</string>
+    <string name="app_tagline">আপনার ফাইল। আপনার ক্লাউড। আপনার নিয়ন্ত্রণ।</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">হোম</string>
+    <string name="nav_files">ফাইল</string>
+    <string name="nav_cloud">ক্লাউড</string>
+    <string name="nav_search">সার্চ</string>
+    <string name="nav_tools">টুলস</string>
+    <string name="nav_settings">সেটিংস</string>
+    <string name="cd_back">ফিরে যান</string>
+    <string name="cd_settings">সেটিংস খুলুন</string>
+
+    <!-- Greetings -->
+    <string name="greeting_morning">সুপ্রভাত</string>
+    <string name="greeting_afternoon">শুভ অপরাহ্ণ</string>
+    <string name="greeting_evening">শুভ সন্ধ্যা</string>
+    <string name="greeting_night">শুভ রাত্রি</string>
+    <string name="profile_local_mode">লোকাল ও টেলিগ্রাম ওয়ার্কস্পেস</string>
+    <string name="profile_tdlib_connected">টেলিগ্রাম ক্লাউডে যুক্ত</string>
+    <string name="profile_tdlib_setup">টেলিগ্রাম ক্লাউড সেটআপ প্রয়োজন</string>
+
+    <!-- Home Dashboard -->
+    <string name="home_search_hint">লোকাল ও ক্লাউড ফাইল খুঁজুন…</string>
+    <string name="home_cloud_summary_title">টেলিগ্রাম ক্লাউড</string>
+    <string name="home_cloud_files_label">ক্লাউড ফাইল</string>
+    <string name="home_cloud_folders_label">ক্লাউড ফোল্ডার</string>
+    <string name="home_action_upload">আপলোড</string>
+    <string name="home_action_download">ডাউনলোডস</string>
+    <string name="home_device_storage_title">ডিভাইস স্টোরেজ</string>
+    <string name="home_storage_used_of">মোট %2$s-এর মধ্যে %1$s ব্যবহৃত</string>
+    <string name="home_storage_free">%1$s খালি</string>
+    <string name="home_categories_title">দ্রুত ক্যাটাগরি</string>
+    <string name="home_recent_files_title">সাম্প্রতিক ফাইল</string>
+    <string name="home_favorites_title">প্রিয় ফাইল</string>
+    <string name="home_recent_activities_title">সাম্প্রতিক কার্যক্রম</string>
+    <string name="home_no_recent_files">এখনো কোনো ফাইল ইন্ডেক্স হয়নি। ফাইলস ট্যাব থেকে ফোল্ডার অনুমতি দিন বা ওয়ার্কস্পেসে ফোল্ডার তৈরি করুন।</string>
+    <string name="home_no_favorites">দ্রুত খুঁজে পেতে যেকোনো ফাইলে স্টার দিন।</string>
+    <string name="home_no_activities">এখনো কোনো ট্রান্সফার বা সিঙ্ক কার্যক্রম রেকর্ড হয়নি।</string>
+
+    <!-- Categories -->
+    <string name="cat_images">ছবি</string>
+    <string name="cat_videos">ভিডিও</string>
+    <string name="cat_audio">অডিও</string>
+    <string name="cat_documents">ডকুমেন্ট</string>
+    <string name="cat_apk">APK ফাইল</string>
+    <string name="cat_archives">আর্কাইভ</string>
+    <string name="cat_other">অন্যান্য</string>
+    <string name="items_count">%1$dটি আইটেম</string>
+
+    <!-- Files Screen -->
+    <string name="files_title">লোকাল ফাইল</string>
+    <string name="files_grant_folder">স্টোরেজ ফোল্ডার যোগ করুন</string>
+    <string name="files_create_folder">নতুন ফোল্ডার</string>
+    <string name="files_import_media">মিডিয়া ইম্পোর্ট</string>
+    <string name="files_workspace_name">NexDrive ওয়ার্কস্পেস</string>
+    <string name="files_filter_all">সব</string>
+    <string name="files_sort_name">নাম</string>
+    <string name="files_sort_date">তারিখ</string>
+    <string name="files_sort_size">আকার</string>
+    <string name="files_show_hidden">লুকানো ফাইল</string>
+    <string name="files_toggle_grid">গ্রিড ভিউ</string>
+    <string name="files_toggle_list">লিস্ট ভিউ</string>
+    <string name="files_permission_title">আপনার স্টোরেজ যুক্ত করুন</string>
+    <string name="files_permission_desc">NexDrive অপ্রয়োজনীয় পারমিশন ছাড়াই Android Storage Access Framework (SAF) ব্যবহার করে ইন্টারনাল ফোল্ডার, SD কার্ড ও USB OTG ড্রাইভ ব্রাউজ করে।</string>
+    <string name="files_empty_folder_title">এই ফোল্ডারটি খালি</string>
+    <string name="files_empty_folder_desc">নতুন ফোল্ডার তৈরি করুন, Android Photo Picker দিয়ে মিডিয়া আনুন অথবা অন্য ফোল্ডার বেছে নিন।</string>
+    <string name="files_error_title">ফোল্ডার পড়া যায়নি</string>
+    <string name="files_retry">আবার চেষ্টা করুন</string>
+    <string name="files_refresh">রিফ্রেশ</string>
+    <string name="files_dialog_new_folder_title">ফোল্ডার তৈরি করুন</string>
+    <string name="files_dialog_folder_name_hint">ফোল্ডারের নাম</string>
+    <string name="files_dialog_create">তৈরি করুন</string>
+    <string name="files_dialog_cancel">বাতিল</string>
+    <string name="files_details_title">ফাইলের বিবরণ</string>
+    <string name="files_details_size">আকার</string>
+    <string name="files_details_modified">সর্বশেষ পরিবর্তন</string>
+    <string name="files_details_type">MIME / ধরন</string>
+    <string name="files_details_source">উৎস</string>
+    <string name="files_details_path">URI / পাথ</string>
+    <string name="files_favorite_add">প্রিয় তালিকায় যোগ করুন</string>
+    <string name="files_favorite_remove">প্রিয় তালিকা থেকে সরান</string>
+    <string name="files_share">শেয়ার করুন</string>
+    <string name="files_folder_label">ফোল্ডার</string>
+
+    <!-- Cloud Screen -->
+    <string name="cloud_title">টেলিগ্রাম ক্লাউড</string>
+    <string name="cloud_status_disconnected">সংযুক্ত নয়</string>
+    <string name="cloud_status_connecting">সংযোগ হচ্ছে</string>
+    <string name="cloud_status_ready">সংযুক্ত</string>
+    <string name="cloud_native_missing_title">TDLib নেটিভ বাইনারি প্রয়োজন</string>
+    <string name="cloud_native_missing_desc">অফিশিয়াল Telegram TDLib চালানোর জন্য jniLibs/-এ কম্পাইলকৃত C++ নেটিভ লাইব্রেরি (libtdjni.so) প্রয়োজন। NexDrive কখনোই ভুয়া সেশন বা নকল ক্লাউড ডাটা দেখায় না।</string>
+    <string name="cloud_native_abis">সমর্থিত ABI: %1$s</string>
+    <string name="cloud_creds_title">টেলিগ্রাম API ক্রেডেনশিয়াল</string>
+    <string name="cloud_creds_desc">my.telegram.org থেকে আপনার api_id ও api_hash লিখুন, অথবা BuildConfig ফলব্যাক হিসেবে AI Studio Secrets (.env)-এ সেট করুন।</string>
+    <string name="cloud_api_id_label">API ID</string>
+    <string name="cloud_api_hash_label">API Hash</string>
+    <string name="cloud_save_creds">ক্রেডেনশিয়াল সংরক্ষণ করুন</string>
+    <string name="cloud_cred_source_user">উৎস: এনক্রিপ্টেড লোকাল স্টোর</string>
+    <string name="cloud_cred_source_buildconfig">উৎস: BuildConfig ফলব্যাক</string>
+    <string name="cloud_cred_source_none">উৎস: কনফিগার করা হয়নি</string>
+    <string name="cloud_auth_phone_title">টেলিগ্রামে সাইন-ইন করুন</string>
+    <string name="cloud_phone_label">ফোন নম্বর (+কান্ট্রি কোডসহ)</string>
+    <string name="cloud_send_code">এগিয়ে যান</string>
+    <string name="cloud_code_label">ভেরিফিকেশন কোড</string>
+    <string name="cloud_verify_code">কোড যাচাই করুন</string>
+    <string name="cloud_password_label">২-স্তরের পাসওয়ার্ড</string>
+    <string name="cloud_verify_password">অ্যাকাউন্ট আনলক করুন</string>
+    <string name="cloud_logout">সাইন-আউট</string>
+    <string name="cloud_privacy_note">সতর্কতা: সাধারণ টেলিগ্রাম ক্লাউড চ্যাট ডিফল্টভাবে এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। সংবেদনশীল ফাইলের জন্য NexDrive-এর AES-256-GCM এনক্রিপশন ব্যবহার করুন।</string>
+    <string name="cloud_folders_title">ইন্ডেক্সকৃত ক্লাউড ফোল্ডার</string>
+    <string name="cloud_new_folder">নতুন ক্লাউড ফোল্ডার</string>
+    <string name="cloud_empty_folders">এখনো কোনো ক্লাউড ফোল্ডার ইন্ডেক্স হয়নি। লজিক্যাল ড্রাইভ সিঙ্ক করতে TDLib যুক্ত করুন।</string>
+    <string name="cloud_folder_notice">টেলিগ্রাম নেটিভ ফাইলসিস্টেম নয় বরং মেসেজ মডেল ব্যবহার করে; NexDrive TDLib-উপযোগী ফোল্ডার ইন্ডেক্স পরিচালনা করে।</string>
+
+    <!-- Search Screen -->
+    <string name="search_title">সার্চ</string>
+    <string name="search_placeholder">নাম, এক্সটেনশন বা মেটাডাটা দিয়ে খুঁজুন…</string>
+    <string name="search_clear">সার্চ মুছুন</string>
+    <string name="search_recent_title">সাম্প্রতিক সার্চ</string>
+    <string name="search_clear_history">হিস্ট্রি মুছুন</string>
+    <string name="search_scope_all">সব</string>
+    <string name="search_scope_local">লোকাল</string>
+    <string name="search_scope_cloud">ক্লাউড</string>
+    <string name="search_no_results_title">কোনো ফাইল পাওয়া যায়নি</string>
+    <string name="search_no_results_desc">অন্য শব্দ বা এক্সটেনশন (যেমন pdf, apk) দিয়ে খুঁজুন অথবা ফাইলস ট্যাবে ফোল্ডার যোগ করুন।</string>
+    <string name="search_idle_title">তাৎক্ষণিক লোকাল ও ক্লাউড ইন্ডেক্স</string>
+    <string name="search_idle_desc">ইন্ডেক্সকৃত লোকাল ফাইল, ক্লাউড মেটাডাটা এবং ফোল্ডার খুঁজতে টাইপ করুন।</string>
+
+    <!-- Tools Screen -->
+    <string name="tools_title">স্টোরেজ ও টুলস</string>
+    <string name="tools_analyzer_title">স্টোরেজ বিশ্লেষক</string>
+    <string name="tools_analyzer_desc">মোট %1$s · ব্যবহৃত %2$s · অ্যাপ ক্যাশ %3$s</string>
+    <string name="tools_clear_cache">অ্যাপ ক্যাশ পরিষ্কার করুন</string>
+    <string name="tools_cache_cleared">অ্যাপ ক্যাশ থেকে %1$s পরিষ্কার করা হয়েছে</string>
+    <string name="tools_section_cleanup">ক্লিনআপ ও বিশ্লেষণ</string>
+    <string name="tools_section_vault">সিঙ্ক, ব্যাকআপ ও নিরাপত্তা</string>
+    <string name="tool_large_files">বড় ফাইল খুঁজুন</string>
+    <string name="tool_large_files_desc">ইন্ডেক্সে ১০ MB বা বড় ফাইলসমূহ</string>
+    <string name="tool_duplicates">ডুপ্লিকেট ফাইন্ডার (SHA-256)</string>
+    <string name="tool_duplicates_desc">ফাইলের আকার ও SHA-256 যাচাই</string>
+    <string name="tool_recycle_bin">লোকাল রিসাইকেল বিন</string>
+    <string name="tool_recycle_bin_desc">%1$dটি পুনরুদ্ধারযোগ্য লোকাল ফাইল</string>
+    <string name="tool_empty_folders">খালি ফোল্ডার</string>
+    <string name="tool_empty_folders_desc">SAF ফোল্ডারে খালি ডিরেক্টরি স্ক্যান</string>
+    <string name="tool_archive_manager">আর্কাইভ ম্যানেজার</string>
+    <string name="tool_archive_manager_desc">ZIP, TAR ও 7Z এক্সট্র্যাকশন পাইপলাইন</string>
+    <string name="tool_smart_gallery">স্মার্ট গ্যালারি</string>
+    <string name="tool_smart_gallery_desc">ছবি, ভিডিও ও অন-ডিভাইস টাইমলাইন</string>
+    <string name="tool_auto_backup">অটোমেটিক ব্যাকআপ</string>
+    <string name="tool_auto_backup_desc">অপ্ট-ইন Wi-Fi / চার্জিং WorkManager সিঙ্ক</string>
+    <string name="tool_security_vault">নিরাপত্তা ও এনক্রিপশন</string>
+    <string name="tool_security_vault_desc">বায়োমেট্রিক লক ও AES-256-GCM ভল্ট</string>
+    <string name="tools_phase_badge_ready">সক্রিয়</string>
+    <string name="tools_phase_badge_next">ধাপ %1$d</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">সেটিংস</string>
+    <string name="settings_appearance">অ্যাপিয়ারেন্স</string>
+    <string name="settings_theme_mode">থিম মোড</string>
+    <string name="settings_theme_system">সিস্টেম</string>
+    <string name="settings_theme_light">লাইট</string>
+    <string name="settings_theme_dark">ডার্ক</string>
+    <string name="settings_dynamic_color">Material You ডাইনামিক কালার</string>
+    <string name="settings_dynamic_color_desc">Android 12+-এ ওয়ালপেপার অনুযায়ী রঙ বদলাবে (বন্ধ থাকলে NexDrive মনোক্রোম থাকবে)</string>
+    <string name="settings_language">ভাষা</string>
+    <string name="settings_lang_system">সিস্টেম ডিফল্ট</string>
+    <string name="settings_lang_english">English</string>
+    <string name="settings_lang_bengali">বাংলা (Bengali)</string>
+    <string name="settings_storage_section">স্টোরেজ ও পারমিশন</string>
+    <string name="settings_saf_roots">অনুমোদিত SAF ফোল্ডার (%1$d)</string>
+    <string name="settings_saf_revoke">সরান</string>
+    <string name="settings_default_view">ডিফল্ট ফাইল লেআউট</string>
+    <string name="settings_view_list">লিস্ট</string>
+    <string name="settings_view_grid">গ্রিড</string>
+    <string name="settings_cache_section">ক্যাশ ও ডায়াগনস্টিকস</string>
+    <string name="settings_app_cache">অ্যাপ ক্যাশ: %1$s</string>
+    <string name="settings_logs_title">ডায়াগনস্টিক লগ (সংবেদনশীল তথ্য গোপন)</string>
+    <string name="settings_logs_empty">এখনো কোনো ডায়াগনস্টিক লগ নেই।</string>
+    <string name="settings_about_section">সম্পর্কে ও ওপেন সোর্স</string>
+    <string name="settings_version">NexDrive v%1$s</string>
+    <string name="settings_licenses">ওপেন-সোর্স লাইসেন্স</string>
+    <string name="settings_licenses_desc">Kotlin, Jetpack Compose, Material 3, Room, Coil, DataStore, DocumentFile, TDLib JNI Boundary</string>
+    <string name="settings_privacy_summary">গোপনীয়তা-প্রথম: কোনো অ্যানালিটিক্স নেই, কোনো হার্ডকোডেড কী নেই এবং সংবেদনশীল ডাটা স্বয়ংক্রিয়ভাবে রেডাক্ট করা হয়।</string>
+</resources>

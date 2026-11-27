@@ -1,0 +1,186 @@
+<resources>
+    <string name="app_name">NexDrive</string>
+    <string name="app_tagline">Your Files. Your Cloud. Your Control.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_cloud">Cloud</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_settings">Open Settings</string>
+
+    <!-- Greetings -->
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_night">Good night</string>
+    <string name="profile_local_mode">Local &amp; Telegram Workspace</string>
+    <string name="profile_tdlib_connected">Connected to Telegram Cloud</string>
+    <string name="profile_tdlib_setup">Telegram Cloud setup needed</string>
+
+    <!-- Home Dashboard -->
+    <string name="home_search_hint">Search local &amp; cloud files…</string>
+    <string name="home_cloud_summary_title">Telegram Cloud</string>
+    <string name="home_cloud_files_label">Cloud Files</string>
+    <string name="home_cloud_folders_label">Cloud Folders</string>
+    <string name="home_action_upload">Upload</string>
+    <string name="home_action_download">Downloads</string>
+    <string name="home_device_storage_title">Device Storage</string>
+    <string name="home_storage_used_of">%1$s used of %2$s</string>
+    <string name="home_storage_free">%1$s free</string>
+    <string name="home_categories_title">Quick Categories</string>
+    <string name="home_recent_files_title">Recent Files</string>
+    <string name="home_favorites_title">Favorites</string>
+    <string name="home_recent_activities_title">Recent Activities</string>
+    <string name="home_no_recent_files">No indexed files yet. Grant a folder in Files or create one in your workspace.</string>
+    <string name="home_no_favorites">Star any file to pin it here for quick access.</string>
+    <string name="home_no_activities">No transfer or sync events recorded yet.</string>
+
+    <!-- Categories -->
+    <string name="cat_images">Images</string>
+    <string name="cat_videos">Videos</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_documents">Documents</string>
+    <string name="cat_apk">APK Files</string>
+    <string name="cat_archives">Archives</string>
+    <string name="cat_other">Other Files</string>
+    <string name="items_count">%1$d items</string>
+
+    <!-- Files Screen -->
+    <string name="files_title">Local Files</string>
+    <string name="files_grant_folder">Add Storage Folder</string>
+    <string name="files_create_folder">New Folder</string>
+    <string name="files_import_media">Import Media</string>
+    <string name="files_workspace_name">NexDrive Workspace</string>
+    <string name="files_filter_all">All</string>
+    <string name="files_sort_name">Name</string>
+    <string name="files_sort_date">Date</string>
+    <string name="files_sort_size">Size</string>
+    <string name="files_show_hidden">Hidden files</string>
+    <string name="files_toggle_grid">Switch to grid view</string>
+    <string name="files_toggle_list">Switch to list view</string>
+    <string name="files_permission_title">Connect Your Storage</string>
+    <string name="files_permission_desc">NexDrive uses Android Storage Access Framework (SAF) to browse internal folders, SD cards, or USB OTG drives without broad storage permissions.</string>
+    <string name="files_empty_folder_title">This folder is empty</string>
+    <string name="files_empty_folder_desc">Create a folder, import media via Android Photo Picker, or choose another directory.</string>
+    <string name="files_error_title">Could not read directory</string>
+    <string name="files_retry">Retry</string>
+    <string name="files_refresh">Refresh</string>
+    <string name="files_dialog_new_folder_title">Create Folder</string>
+    <string name="files_dialog_folder_name_hint">Folder name</string>
+    <string name="files_dialog_create">Create</string>
+    <string name="files_dialog_cancel">Cancel</string>
+    <string name="files_details_title">File Details</string>
+    <string name="files_details_size">Size</string>
+    <string name="files_details_modified">Modified</string>
+    <string name="files_details_type">MIME / Type</string>
+    <string name="files_details_source">Source</string>
+    <string name="files_details_path">URI / Path</string>
+    <string name="files_favorite_add">Add to favorites</string>
+    <string name="files_favorite_remove">Remove favorite</string>
+    <string name="files_share">Share</string>
+    <string name="files_folder_label">Folder</string>
+
+    <!-- Cloud Screen -->
+    <string name="cloud_title">Telegram Cloud</string>
+    <string name="cloud_status_disconnected">Disconnected</string>
+    <string name="cloud_status_connecting">Connecting</string>
+    <string name="cloud_status_ready">Connected</string>
+    <string name="cloud_native_missing_title">TDLib Native Binary Required</string>
+    <string name="cloud_native_missing_desc">Official Telegram TDLib requires compiled C++ native libraries (libtdjni.so) inside jniLibs/. NexDrive never fakes Telegram sessions or cloud data.</string>
+    <string name="cloud_native_abis">Supported ABIs: %1$s</string>
+    <string name="cloud_creds_title">Telegram API Credentials</string>
+    <string name="cloud_creds_desc">Enter your api_id and api_hash from my.telegram.org, or configure them in AI Studio Secrets (.env) as BuildConfig fallback.</string>
+    <string name="cloud_api_id_label">API ID</string>
+    <string name="cloud_api_hash_label">API Hash</string>
+    <string name="cloud_save_creds">Save Credentials</string>
+    <string name="cloud_cred_source_user">Source: User Encrypted Store</string>
+    <string name="cloud_cred_source_buildconfig">Source: BuildConfig Fallback</string>
+    <string name="cloud_cred_source_none">Source: Not configured</string>
+    <string name="cloud_auth_phone_title">Sign in with Telegram</string>
+    <string name="cloud_phone_label">Phone number (+country code)</string>
+    <string name="cloud_send_code">Continue</string>
+    <string name="cloud_code_label">Verification code</string>
+    <string name="cloud_verify_code">Verify Code</string>
+    <string name="cloud_password_label">Two-step verification password</string>
+    <string name="cloud_verify_password">Unlock Account</string>
+    <string name="cloud_logout">Sign Out</string>
+    <string name="cloud_privacy_note">Note: Standard Telegram cloud chats are encrypted in transit and on servers, not end-to-end encrypted by default. Use NexDrive AES-256-GCM encryption for sensitive files.</string>
+    <string name="cloud_folders_title">Indexed Cloud Folders</string>
+    <string name="cloud_new_folder">New Cloud Folder</string>
+    <string name="cloud_empty_folders">No cloud folders indexed yet. Connect TDLib to sync your logical drive index.</string>
+    <string name="cloud_folder_notice">Telegram stores messages rather than a native filesystem; NexDrive maintains a structured folder index compatible with TDLib.</string>
+
+    <!-- Search Screen -->
+    <string name="search_title">Search</string>
+    <string name="search_placeholder">Search name, extension, or metadata…</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_recent_title">Recent Searches</string>
+    <string name="search_clear_history">Clear history</string>
+    <string name="search_scope_all">All</string>
+    <string name="search_scope_local">Local</string>
+    <string name="search_scope_cloud">Cloud</string>
+    <string name="search_no_results_title">No matching files</string>
+    <string name="search_no_results_desc">Try another keyword, file extension (e.g. pdf, apk), or add folders in Files.</string>
+    <string name="search_idle_title">Instant Local &amp; Cloud Index</string>
+    <string name="search_idle_desc">Type to search across indexed local files, cloud metadata, and folders.</string>
+
+    <!-- Tools Screen -->
+    <string name="tools_title">Storage &amp; Tools</string>
+    <string name="tools_analyzer_title">Storage Analyzer</string>
+    <string name="tools_analyzer_desc">Total %1$s · Used %2$s · App Cache %3$s</string>
+    <string name="tools_clear_cache">Clean App Cache</string>
+    <string name="tools_cache_cleared">Cleared %1$s from app cache</string>
+    <string name="tools_section_cleanup">Cleanup &amp; Analysis</string>
+    <string name="tools_section_vault">Sync, Backup &amp; Security</string>
+    <string name="tool_large_files">Large Files Finder</string>
+    <string name="tool_large_files_desc">Files ≥ 10 MB across indexed storage</string>
+    <string name="tool_duplicates">Duplicate Finder (SHA-256)</string>
+    <string name="tool_duplicates_desc">Exact size + SHA-256 verification</string>
+    <string name="tool_recycle_bin">Local Recycle Bin</string>
+    <string name="tool_recycle_bin_desc">%1$d recoverable local items</string>
+    <string name="tool_empty_folders">Empty Folders</string>
+    <string name="tool_empty_folders_desc">Scan SAF roots for empty directories</string>
+    <string name="tool_archive_manager">Archive Manager</string>
+    <string name="tool_archive_manager_desc">ZIP, TAR &amp; 7Z extraction pipeline</string>
+    <string name="tool_smart_gallery">Smart Gallery</string>
+    <string name="tool_smart_gallery_desc">Photos, videos &amp; on-device timeline</string>
+    <string name="tool_auto_backup">Automatic Backup</string>
+    <string name="tool_auto_backup_desc">Opt-in Wi-Fi / charging WorkManager sync</string>
+    <string name="tool_security_vault">Security &amp; Encryption</string>
+    <string name="tool_security_vault_desc">Biometric lock &amp; AES-256-GCM upload vault</string>
+    <string name="tools_phase_badge_ready">Active</string>
+    <string name="tools_phase_badge_next">Phase %1$d</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Material You Dynamic Color</string>
+    <string name="settings_dynamic_color_desc">Adapt colors to wallpaper on Android 12+ (off keeps NexDrive monochrome)</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System Default</string>
+    <string name="settings_lang_english">English</string>
+    <string name="settings_lang_bengali">বাংলা (Bengali)</string>
+    <string name="settings_storage_section">Storage &amp; Permissions</string>
+    <string name="settings_saf_roots">Granted SAF Folders (%1$d)</string>
+    <string name="settings_saf_revoke">Remove</string>
+    <string name="settings_default_view">Default File Layout</string>
+    <string name="settings_view_list">List</string>
+    <string name="settings_view_grid">Grid</string>
+    <string name="settings_cache_section">Cache &amp; Diagnostics</string>
+    <string name="settings_app_cache">Application Cache: %1$s</string>
+    <string name="settings_logs_title">Diagnostic Logs (Redacted)</string>
+    <string name="settings_logs_empty">No diagnostic events yet.</string>
+    <string name="settings_about_section">About &amp; Open Source</string>
+    <string name="settings_version">NexDrive v%1$s</string>
+    <string name="settings_licenses">Open-Source Licenses</string>
+    <string name="settings_licenses_desc">Kotlin, Jetpack Compose, Material 3, Room, Coil, DataStore, DocumentFile, TDLib JNI Boundary</string>
+    <string name="settings_privacy_summary">Privacy-first: zero telemetry, zero hardcoded keys, and automatic sensitive-data redaction.</string>
+</resources>

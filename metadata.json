@@ -1,0 +1,6 @@
+{
+  "name": "NexDrive",
+  "description": "Your Files. Your Cloud. Your Control. Native local file manager and Telegram TDLib personal cloud drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
