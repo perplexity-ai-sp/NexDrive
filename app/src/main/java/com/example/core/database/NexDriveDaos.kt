@@ -36,6 +36,12 @@ interface CloudIndexDao {
   @Query("SELECT * FROM cloud_folders ORDER BY name ASC")
   fun observeFolders(): Flow<List<CloudFolderEntity>>
 
+  @Query("SELECT * FROM cloud_folders WHERE driveTag = :driveTag ORDER BY name ASC")
+  fun observeFoldersByDrive(driveTag: String): Flow<List<CloudFolderEntity>>
+
+  @Query("SELECT * FROM cloud_folders WHERE id = :id LIMIT 1")
+  suspend fun getFolderById(id: String): CloudFolderEntity?
+
   @Query("SELECT COUNT(*) FROM cloud_folders")
   fun observeFolderCount(): Flow<Int>
 
@@ -58,8 +64,32 @@ interface CloudIndexDao {
   )
   fun searchFiles(query: String): Flow<List<CloudFileEntity>>
 
+  @Query(
+    """
+    SELECT * FROM cloud_folders
+    WHERE (:query = '' OR name LIKE '%' || :query || '%')
+    ORDER BY name ASC
+    """,
+  )
+  fun searchFolders(query: String): Flow<List<CloudFolderEntity>>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertFolders(folders: List<CloudFolderEntity>)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertFolder(folder: CloudFolderEntity)
+
+  @Query("UPDATE cloud_folders SET name = :newName, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+  suspend fun renameFolder(id: String, newName: String, updatedAtMillis: Long)
+
+  @Query("DELETE FROM cloud_folders WHERE id = :id OR parentId = :id")
+  suspend fun deleteFolderTree(id: String)
+
+  @Query("DELETE FROM cloud_files WHERE folderId = :folderId")
+  suspend fun deleteFilesInFolder(folderId: String)
+
+  @Query("DELETE FROM cloud_files WHERE id = :id")
+  suspend fun deleteFile(id: String)
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertFiles(files: List<CloudFileEntity>)
@@ -90,6 +120,9 @@ interface RecentFileDao {
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsert(item: RecentFileEntity)
+
+  @Query("DELETE FROM recent_files WHERE itemId = :itemId")
+  suspend fun remove(itemId: String)
 }
 
 @Dao
@@ -97,8 +130,32 @@ interface TransferTaskDao {
   @Query("SELECT * FROM transfer_tasks ORDER BY updatedAtMillis DESC LIMIT :limit")
   fun observeRecentTransfers(limit: Int): Flow<List<TransferTaskEntity>>
 
+  @Query("SELECT * FROM transfer_tasks WHERE id = :id LIMIT 1")
+  suspend fun getTaskById(id: String): TransferTaskEntity?
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsert(task: TransferTaskEntity)
+
+  @Query(
+    """
+    UPDATE transfer_tasks
+    SET status = :status, transferredBytes = :transferredBytes, failureReason = :failureReason, updatedAtMillis = :updatedAtMillis
+    WHERE id = :id
+    """,
+  )
+  suspend fun updateStatus(
+    id: String,
+    status: String,
+    transferredBytes: Long,
+    failureReason: String?,
+    updatedAtMillis: Long,
+  )
+
+  @Query("DELETE FROM transfer_tasks WHERE id = :id")
+  suspend fun deleteTask(id: String)
+
+  @Query("DELETE FROM transfer_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+  suspend fun clearFinishedTasks()
 }
 
 @Dao
@@ -106,11 +163,17 @@ interface BackupDao {
   @Query("SELECT * FROM backup_configurations ORDER BY updatedAtMillis DESC")
   fun observeConfigurations(): Flow<List<BackupConfigurationEntity>>
 
+  @Query("SELECT * FROM backup_configurations WHERE id = :id LIMIT 1")
+  suspend fun getConfigurationById(id: String): BackupConfigurationEntity?
+
   @Query("SELECT * FROM backup_history ORDER BY startedAtMillis DESC LIMIT :limit")
   fun observeHistory(limit: Int): Flow<List<BackupHistoryEntity>>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertConfiguration(config: BackupConfigurationEntity)
+
+  @Query("DELETE FROM backup_configurations WHERE id = :id")
+  suspend fun deleteConfiguration(id: String)
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertHistory(entry: BackupHistoryEntity)
@@ -139,11 +202,26 @@ interface MetadataAndTrashDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMetadata(metadata: FileMetadataEntity)
 
+  @Query("SELECT * FROM file_metadata WHERE encryptedWithAesGcm = 1 ORDER BY lastScannedMillis DESC")
+  fun observeEncryptedMetadata(): Flow<List<FileMetadataEntity>>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertTrashItem(item: TrashItemEntity)
 
+  @Query("SELECT * FROM trash_items WHERE id = :id LIMIT 1")
+  suspend fun getTrashItemById(id: String): TrashItemEntity?
+
+  @Query("DELETE FROM trash_items WHERE id = :id")
+  suspend fun deleteTrashItemById(id: String)
+
+  @Query("DELETE FROM trash_items")
+  suspend fun clearAllTrash()
+
   @Query("SELECT * FROM sync_states")
   fun observeSyncStates(): Flow<List<SyncStateEntity>>
+
+  @Query("SELECT * FROM sync_states WHERE driveKey = :driveKey LIMIT 1")
+  fun observeSyncState(driveKey: String): Flow<SyncStateEntity?>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertSyncState(state: SyncStateEntity)

@@ -116,13 +116,28 @@ fun NexDriveShell(container: AppContainer) {
   val homeViewModel: HomeViewModel =
     viewModel(factory = HomeViewModel.Factory(container.storageRepository, container.cloudRepository))
   val filesViewModel: FilesViewModel =
-    viewModel(factory = FilesViewModel.Factory(container.storageRepository, container.preferencesRepository))
+    viewModel(
+      factory =
+        FilesViewModel.Factory(
+          container.storageRepository,
+          container.preferencesRepository,
+          container.cloudRepository,
+        ),
+    )
   val cloudViewModel: CloudViewModel =
     viewModel(factory = CloudViewModel.Factory(container.cloudRepository))
   val searchViewModel: SearchViewModel =
     viewModel(factory = SearchViewModel.Factory(container.searchRepository, container.storageRepository))
   val toolsViewModel: ToolsViewModel =
-    viewModel(factory = ToolsViewModel.Factory(container.storageRepository))
+    viewModel(
+      factory =
+        ToolsViewModel.Factory(
+          container.storageRepository,
+          container.backupRepository,
+          container.preferencesRepository,
+          container.appSecurityManager,
+        ),
+    )
   val settingsViewModel: SettingsViewModel =
     viewModel(
       factory =
@@ -130,6 +145,7 @@ fun NexDriveShell(container: AppContainer) {
           container.preferencesRepository,
           container.storageRepository,
           container.diagnosticLogger,
+          container.appSecurityManager,
         ),
     )
 

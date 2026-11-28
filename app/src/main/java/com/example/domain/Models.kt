@@ -108,6 +108,7 @@ data class CloudFolderNode(
   val name: String,
   val colorHex: Long,
   val iconKey: String,
+  val driveTag: String = "SAVED_MESSAGES",
   val itemCount: Int,
   val updatedAtMillis: Long,
 )
@@ -123,12 +124,121 @@ data class CloudFileItem(
   val isFavorite: Boolean,
 )
 
+enum class CloudSyncStatus {
+  IDLE,
+  SYNCING,
+  CONFLICT,
+  ERROR,
+  AWAITING_TDLIB,
+}
+
+data class CloudSyncInfo(
+  val driveTag: String,
+  val lastSyncMillis: Long,
+  val status: CloudSyncStatus,
+  val pendingCount: Int,
+  val lastError: String?,
+)
+
+enum class TransferDirection {
+  UPLOAD,
+  DOWNLOAD,
+}
+
+enum class TransferStatus {
+  QUEUED,
+  RUNNING,
+  PAUSED,
+  COMPLETED,
+  FAILED,
+  CANCELLED,
+}
+
+data class TransferTaskItem(
+  val id: String,
+  val direction: TransferDirection,
+  val fileName: String,
+  val localUriOrPath: String,
+  val cloudFolderId: String?,
+  val totalBytes: Long,
+  val transferredBytes: Long,
+  val status: TransferStatus,
+  val failureReason: String?,
+  val updatedAtMillis: Long,
+) {
+  val progressFraction: Float
+    get() = if (totalBytes > 0L) (transferredBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+enum class BackupFrequency {
+  MANUAL,
+  DAILY,
+  WEEKLY,
+}
+
+data class BackupConfiguration(
+  val id: String,
+  val folderUri: String,
+  val folderDisplayName: String,
+  val enabled: Boolean,
+  val wifiOnly: Boolean,
+  val chargingOnly: Boolean,
+  val frequency: BackupFrequency,
+  val excludedExtensionsCsv: String,
+  val maxConcurrentTransfers: Int,
+  val updatedAtMillis: Long,
+)
+
+data class BackupHistoryItem(
+  val id: String,
+  val configurationId: String,
+  val startedAtMillis: Long,
+  val finishedAtMillis: Long?,
+  val uploadedCount: Int,
+  val failedCount: Int,
+  val status: String,
+  val summary: String,
+)
+
+data class DuplicateGroup(
+  val sha256: String,
+  val sizeBytes: Long,
+  val files: List<FileNode>,
+) {
+  val reclaimableBytes: Long
+    get() = if (files.size > 1) sizeBytes * (files.size - 1) else 0L
+}
+
+data class ZipEntryInfo(
+  val entryName: String,
+  val sizeBytes: Long,
+  val compressedBytes: Long,
+  val isDirectory: Boolean,
+)
+
+enum class SearchSizeFilter {
+  ANY,
+  UNDER_1MB,
+  BETWEEN_1_50MB,
+  OVER_50MB,
+}
+
 data class ActivityRecord(
   val id: String,
   val title: String,
   val subtitle: String,
   val timestampMillis: Long,
   val isCloudEvent: Boolean,
+)
+
+data class TrashItemNode(
+  val id: String,
+  val originalName: String,
+  val originalPath: String,
+  val trashFilePath: String,
+  val sizeBytes: Long,
+  val mimeType: String,
+  val deletedAtMillis: Long,
 )
 
 data class UserPreferences(
@@ -139,6 +249,8 @@ data class UserPreferences(
   val showHiddenFiles: Boolean = false,
   val sortField: SortField = SortField.NAME,
   val sortDirection: SortDirection = SortDirection.ASC,
+  val appLockEnabled: Boolean = false,
+  val biometricUnlockEnabled: Boolean = true,
 )
 
 sealed interface UiState<out T> {

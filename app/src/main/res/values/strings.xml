@@ -183,4 +183,168 @@
     <string name="settings_licenses">Open-Source Licenses</string>
     <string name="settings_licenses_desc">Kotlin, Jetpack Compose, Material 3, Room, Coil, DataStore, DocumentFile, TDLib JNI Boundary</string>
     <string name="settings_privacy_summary">Privacy-first: zero telemetry, zero hardcoded keys, and automatic sensitive-data redaction.</string>
+
+    <!-- Phase 2: Local File Operations -->
+    <string name="files_create_file">New File</string>
+    <string name="files_dialog_new_file_title">Create Text File</string>
+    <string name="files_dialog_file_name_hint">File name (e.g. notes.txt)</string>
+    <string name="files_action_rename">Rename</string>
+    <string name="files_action_copy">Copy</string>
+    <string name="files_action_move">Move</string>
+    <string name="files_action_delete">Delete</string>
+    <string name="files_dialog_rename_title">Rename Item</string>
+    <string name="files_dialog_rename_hint">New name</string>
+    <string name="files_dialog_save">Save</string>
+    <string name="files_selected_count">%1$d selected</string>
+    <string name="files_select_all">Select all</string>
+    <string name="files_clear_selection">Clear selection</string>
+    <string name="files_delete_title">Delete %1$d item(s)?</string>
+    <string name="files_delete_desc">Workspace files can be moved to the Local Recycle Bin for recovery, or deleted permanently.</string>
+    <string name="files_move_to_trash_option">Move workspace files to Local Recycle Bin</string>
+    <string name="files_delete_confirm">Delete</string>
+    <string name="files_destination_copy_title">Choose Destination to Copy</string>
+    <string name="files_destination_move_title">Choose Destination to Move</string>
+    <string name="files_copy_here">Copy Here</string>
+    <string name="files_move_here">Move Here</string>
+    <string name="files_sha256_label">SHA-256 Checksum</string>
+    <string name="files_compute_sha256">Compute SHA-256</string>
+    <string name="files_op_renamed">Renamed to %1$s</string>
+    <string name="files_op_copied">Copied %1$d item(s)</string>
+    <string name="files_op_moved">Moved %1$d item(s)</string>
+    <string name="files_op_deleted">Deleted %1$d item(s)</string>
+    <string name="files_op_file_created">Created %1$s</string>
+
+    <!-- Recycle Bin Sheet -->
+    <string name="trash_empty_bin">Empty Bin</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete_forever">Delete Forever</string>
+    <string name="trash_empty_desc">Deleted workspace files appear here so you can restore them anytime.</string>
+
+    <!-- Redesigned Cloud Onboarding -->
+    <string name="cloud_hero_title">Your Telegram,\nas a cloud drive.</string>
+    <string name="cloud_hero_subtitle">Sign in once with your phone number and Telegram code. Your files live in your own Telegram account — NexDrive organizes the folders.</string>
+    <string name="cloud_perk_private_title">Private</string>
+    <string name="cloud_perk_private_desc">Only your Telegram session can access your drive</string>
+    <string name="cloud_perk_everywhere_title">Everywhere</string>
+    <string name="cloud_perk_everywhere_desc">Access across phone, desktop, web, and tablet</string>
+    <string name="cloud_perk_storage_title">Personal Storage</string>
+    <string name="cloud_perk_storage_desc">Uses your own Telegram account storage policies</string>
+    <string name="cloud_connect_cta">Connect Telegram</string>
+    <string name="cloud_configure_api_btn">API Credentials &amp; Diagnostics</string>
+    <string name="cloud_back_to_intro">Back</string>
+
+    <!-- Phase 3: Cloud Drive, Folders, Sync & TDLib Guide -->
+    <string name="cloud_drive_saved_messages">Saved Messages Index</string>
+    <string name="cloud_drive_private_channel">Private Cloud Channel</string>
+    <string name="cloud_sync_now">Sync Now</string>
+    <string name="cloud_sync_idle">Index Ready</string>
+    <string name="cloud_sync_awaiting_tdlib">Awaiting libtdjni.so</string>
+    <string name="cloud_sync_error">Sync Needs Setup</string>
+    <string name="cloud_sync_last">Last check: %1$s</string>
+    <string name="cloud_sync_never">Never synced</string>
+    <string name="cloud_root_breadcrumb">Cloud Root</string>
+    <string name="cloud_folder_create_title">Create Cloud Folder</string>
+    <string name="cloud_folder_name_hint">Folder name</string>
+    <string name="cloud_folder_color_label">Folder Color</string>
+    <string name="cloud_folder_icon_label">Folder Icon</string>
+    <string name="cloud_folder_rename_title">Rename Cloud Folder</string>
+    <string name="cloud_folder_delete_title">Delete \"%1$s\"?</string>
+    <string name="cloud_folder_delete_desc">This removes the logical folder and its local index records. Telegram messages inside your account are not deleted.</string>
+    <string name="cloud_folder_created">Created cloud folder %1$s</string>
+    <string name="cloud_folder_renamed">Renamed cloud folder to %1$s</string>
+    <string name="cloud_folder_deleted">Removed cloud folder from index</string>
+    <string name="cloud_files_section_title">Indexed Cloud Files</string>
+    <string name="cloud_files_empty">No cloud files indexed in this folder yet. Connect TDLib and upload files to index them here.</string>
+    <string name="cloud_transfers_title">Transfer Queue</string>
+    <string name="cloud_transfers_empty">No queued or recent cloud transfers.</string>
+    <string name="cloud_transfer_dismiss">Dismiss</string>
+    <string name="cloud_tdlib_guide_btn">TDLib Native Setup Guide</string>
+    <string name="cloud_tdlib_guide_title">Installing Official TDLib Native Binary</string>
+    <string name="cloud_tdlib_guide_step1">1. Build or obtain compiled libtdjni.so and org.drinkless.tdlib bindings using scripts/setup_tdlib_android.sh from the GitHub repository.</string>
+    <string name="cloud_tdlib_guide_step2">2. Place shared libraries inside app/src/main/jniLibs/arm64-v8a/, armeabi-v7a/, and x86_64/.</string>
+    <string name="cloud_tdlib_guide_step3">3. Rebuild the APK and enter your api_id &amp; api_hash from my.telegram.org to sign in cleanly.</string>
+    <string name="cloud_tdlib_session_path">Session DB path: %1$s</string>
+    <string name="cloud_tdlib_session_recovery">Persisted session binlog: %1$s</string>
+    <string name="cloud_yes">Detected</string>
+    <string name="cloud_no">Not found</string>
+    <string name="cloud_close">Close</string>
+
+    <!-- Phase 4: Transfer Engine & Automatic Backup -->
+    <string name="transfer_pause">Pause</string>
+    <string name="transfer_resume">Resume</string>
+    <string name="transfer_retry">Retry</string>
+    <string name="transfer_cancel">Cancel</string>
+    <string name="transfer_clear_done">Clear Finished</string>
+    <string name="files_action_upload_cloud">Upload to Cloud</string>
+    <string name="files_action_zip">Create ZIP</string>
+    <string name="files_action_encrypt">Encrypt (.nxenc)</string>
+    <string name="files_action_decrypt">Decrypt (.nxenc)</string>
+    <string name="files_action_preview">Preview</string>
+    <string name="backup_title">Automatic Backup</string>
+    <string name="backup_subtitle">Opt-in scheduled sync using Android JobScheduler</string>
+    <string name="backup_add_workspace">Add Workspace Rule</string>
+    <string name="backup_add_saf">Pick SAF Folder</string>
+    <string name="backup_wifi_only">Wi-Fi only (unmetered)</string>
+    <string name="backup_charging_only">Only while charging</string>
+    <string name="backup_freq_manual">Manual</string>
+    <string name="backup_freq_daily">Daily</string>
+    <string name="backup_freq_weekly">Weekly</string>
+    <string name="backup_excluded_hint">Excluded extensions (e.g. tmp,log,bak)</string>
+    <string name="backup_save_rule">Save Backup Rule</string>
+    <string name="backup_run_now">Run Now</string>
+    <string name="backup_history_title">Backup History</string>
+    <string name="backup_no_rules">No backup rules yet. Add your Workspace or a SAF folder to protect it.</string>
+    <string name="backup_no_history">No backup runs recorded yet.</string>
+
+    <!-- Phase 5: Intelligent Storage Tools, Archive & Gallery -->
+    <string name="tools_scan_now">Scan</string>
+    <string name="tools_scanning">Scanning storage…</string>
+    <string name="tools_large_min_1mb">≥ 1 MB</string>
+    <string name="tools_large_min_10mb">≥ 10 MB</string>
+    <string name="tools_large_min_50mb">≥ 50 MB</string>
+    <string name="tools_no_large_files">No files exceed this size threshold.</string>
+    <string name="tools_dup_reclaimable">Reclaimable: %1$s (%2$d groups)</string>
+    <string name="tools_dup_none">No exact SHA-256 duplicate files found.</string>
+    <string name="tools_dup_keep_one">Clean Extra Copies</string>
+    <string name="tools_empty_none">No empty workspace directories found.</string>
+    <string name="tools_empty_clean_all">Remove All Empty</string>
+    <string name="tools_archive_create_title">Create ZIP Archive</string>
+    <string name="tools_archive_name_hint">Archive name (e.g. backup.zip)</string>
+    <string name="tools_archive_extract_here">Extract to Workspace</string>
+    <string name="tools_archive_entries">%1$d entries in archive</string>
+    <string name="tools_archive_none">No ZIP archives indexed yet. Select files in Files or compress below.</string>
+    <string name="tools_gallery_empty">No photos or videos indexed yet. Import media or add a SAF Pictures folder.</string>
+
+    <!-- Phase 6: Search Filters & Safe In-App Preview -->
+    <string name="search_filter_size_any">Any size</string>
+    <string name="search_filter_size_small">&lt; 1 MB</string>
+    <string name="search_filter_size_medium">1–50 MB</string>
+    <string name="search_filter_size_large">&gt; 50 MB</string>
+    <string name="preview_open_external">Open in External App</string>
+    <string name="preview_no_external_app">No compatible viewer app installed</string>
+    <string name="preview_text_empty">(Empty file)</string>
+
+    <!-- Phase 7: Security Vault, Biometric & PIN App Lock -->
+    <string name="vault_title">Security &amp; Encryption Vault</string>
+    <string name="vault_app_lock_title">NexDrive App Lock</string>
+    <string name="vault_app_lock_desc">Require PIN or Biometrics when opening NexDrive</string>
+    <string name="vault_biometric_title">Biometric Unlock</string>
+    <string name="vault_biometric_available">Hardware biometrics ready</string>
+    <string name="vault_biometric_unavailable">Biometrics not enrolled on this device</string>
+    <string name="vault_set_pin">Set / Change PIN</string>
+    <string name="vault_pin_hint">4–8 digit PIN</string>
+    <string name="vault_pin_saved">PIN saved securely</string>
+    <string name="vault_unlock_title">NexDrive Locked</string>
+    <string name="vault_unlock_subtitle">Verify your identity to access your files &amp; cloud</string>
+    <string name="vault_unlock_btn">Unlock</string>
+    <string name="vault_unlock_biometric_btn">Use Biometrics</string>
+    <string name="vault_pin_invalid">Incorrect PIN</string>
+    <string name="vault_encrypt_title">Client-Side AES-256-GCM Encryption</string>
+    <string name="vault_encrypt_desc">Encrypt files locally with a passphrase before uploading to Telegram Cloud. Only the passphrase can decrypt .nxenc files.</string>
+    <string name="vault_passphrase_hint">Passphrase (min 4 characters)</string>
+    <string name="vault_encrypt_btn">Encrypt</string>
+    <string name="vault_decrypt_btn">Decrypt</string>
+    <string name="vault_encrypted_ok">Encrypted to %1$s</string>
+    <string name="vault_decrypted_ok">Decrypted to %1$s</string>
+    <string name="vault_files_list_title">Local Files &amp; Vault (.nxenc)</string>
 </resources>

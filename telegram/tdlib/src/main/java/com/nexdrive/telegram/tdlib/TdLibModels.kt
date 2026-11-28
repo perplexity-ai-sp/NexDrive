@@ -61,6 +61,11 @@ enum class TdCredentialSource {
   BUILD_CONFIG_FALLBACK,
 }
 
+enum class TdLogicalDriveType {
+  SAVED_MESSAGES,
+  PRIVATE_CHANNEL,
+}
+
 data class TdApiCredentials(
   val apiId: Int,
   val apiHash: String,
@@ -73,8 +78,24 @@ data class TdApiCredentials(
     if (apiId <= 0) "—" else apiId.toString().let { if (it.length > 3) "${it.take(2)}***${it.takeLast(1)}" else "***" }
 }
 
+data class TdLibParametersConfig(
+  val databaseDirectory: String,
+  val filesDirectory: String,
+  val apiId: Int,
+  val apiHash: String,
+  val systemLanguageCode: String = "en",
+  val deviceModel: String = "Android",
+  val systemVersion: String = "14",
+  val applicationVersion: String = "1.0",
+  val useFileDatabase: Boolean = true,
+  val useChatInfoDatabase: Boolean = true,
+  val useMessageDatabase: Boolean = true,
+  val useSecretChats: Boolean = false,
+)
+
 data class TdLibNativeStatus(
   val isLoaded: Boolean,
+  val hasJavaBindings: Boolean = false,
   val libraryName: String = "tdjni",
   val supportedAbis: List<String> = emptyList(),
   val errorMessage: String? = null,
@@ -84,8 +105,22 @@ data class TdLibDiagnostics(
   val nativeStatus: TdLibNativeStatus,
   val credentialSource: TdCredentialSource,
   val sessionDirectoryPath: String,
+  val hasPersistedSessionDb: Boolean,
   val connectionState: TdConnectionState,
   val lastEventSummary: String,
+)
+
+data class TdUploadRequest(
+  val localPath: String,
+  val fileName: String,
+  val targetChatId: Long,
+  val folderId: String,
+  val captionIndexJson: String,
+)
+
+data class TdDownloadRequest(
+  val telegramFileId: Int,
+  val destinationPath: String,
 )
 
 sealed interface TdOperationResult<out T> {

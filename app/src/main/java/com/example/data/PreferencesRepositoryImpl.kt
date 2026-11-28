@@ -31,6 +31,8 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
     val SHOW_HIDDEN = booleanPreferencesKey("show_hidden")
     val SORT_FIELD = stringPreferencesKey("sort_field")
     val SORT_DIRECTION = stringPreferencesKey("sort_direction")
+    val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+    val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
     val SAF_ROOTS = stringSetPreferencesKey("saf_roots")
   }
 
@@ -49,6 +51,8 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
           ?: SortField.NAME,
         sortDirection = prefs[Keys.SORT_DIRECTION]?.let { runCatching { SortDirection.valueOf(it) }.getOrNull() }
           ?: SortDirection.ASC,
+        appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+        biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true,
       )
     }
 
@@ -94,6 +98,14 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
       it[Keys.SORT_FIELD] = field.name
       it[Keys.SORT_DIRECTION] = direction.name
     }
+  }
+
+  override suspend fun setAppLockEnabled(enabled: Boolean) {
+    context.nexDriveDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+  }
+
+  override suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+    context.nexDriveDataStore.edit { it[Keys.BIOMETRIC_UNLOCK] = enabled }
   }
 
   override suspend fun addSafRoot(root: SafRootInfo) {

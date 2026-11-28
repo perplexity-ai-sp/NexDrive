@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,10 +47,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.designsystem.FileDetailsBottomSheet
 import com.example.core.designsystem.FileNodeRow
+import com.example.core.designsystem.FilePreviewDialog
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.core.designsystem.NexDriveTopHeader
+import com.example.domain.FileCategory
 import com.example.domain.FileNode
 import com.example.domain.SearchScope
+import com.example.domain.SearchSizeFilter
+import com.example.domain.SortField
+import com.example.feature.home.categoryMetadata
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +67,11 @@ fun SearchScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var selectedFile by remember { mutableStateOf<FileNode?>(null) }
+
+  val hasActiveFilter =
+    state.query.isNotBlank() ||
+      state.categoryFilter != null ||
+      state.sizeFilter != SearchSizeFilter.ANY
 
   Column(modifier = Modifier.fillMaxSize()) {
     NexDriveTopHeader(
@@ -92,29 +103,97 @@ fun SearchScreen(
       )
 
       Spacer(modifier = Modifier.height(10.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-          selected = state.scope == SearchScope.ALL,
-          onClick = { viewModel.setScope(SearchScope.ALL) },
-          label = { Text(stringResource(R.string.search_scope_all)) },
-        )
-        FilterChip(
-          selected = state.scope == SearchScope.LOCAL,
-          onClick = { viewModel.setScope(SearchScope.LOCAL) },
-          label = { Text(stringResource(R.string.search_scope_local)) },
-        )
-        FilterChip(
-          selected = state.scope == SearchScope.CLOUD,
-          onClick = { viewModel.setScope(SearchScope.CLOUD) },
-          label = { Text(stringResource(R.string.search_scope_cloud)) },
-        )
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+          FilterChip(
+            selected = state.scope == SearchScope.ALL,
+            onClick = { viewModel.setScope(SearchScope.ALL) },
+            label = { Text(stringResource(R.string.search_scope_all)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.scope == SearchScope.LOCAL,
+            onClick = { viewModel.setScope(SearchScope.LOCAL) },
+            label = { Text(stringResource(R.string.search_scope_local)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.scope == SearchScope.CLOUD,
+            onClick = { viewModel.setScope(SearchScope.CLOUD) },
+            label = { Text(stringResource(R.string.search_scope_cloud)) },
+          )
+        }
+        items(FileCategory.entries) { category ->
+          val (labelRes, _) = categoryMetadata(category)
+          FilterChip(
+            selected = state.categoryFilter == category,
+            onClick = {
+              viewModel.setCategoryFilter(if (state.categoryFilter == category) null else category)
+            },
+            label = { Text(stringResource(labelRes)) },
+          )
+        }
+      }
+
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+          FilterChip(
+            selected = state.sizeFilter == SearchSizeFilter.ANY,
+            onClick = { viewModel.setSizeFilter(SearchSizeFilter.ANY) },
+            label = { Text(stringResource(R.string.search_filter_size_any)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sizeFilter == SearchSizeFilter.UNDER_1MB,
+            onClick = { viewModel.setSizeFilter(SearchSizeFilter.UNDER_1MB) },
+            label = { Text(stringResource(R.string.search_filter_size_small)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sizeFilter == SearchSizeFilter.BETWEEN_1_50MB,
+            onClick = { viewModel.setSizeFilter(SearchSizeFilter.BETWEEN_1_50MB) },
+            label = { Text(stringResource(R.string.search_filter_size_medium)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sizeFilter == SearchSizeFilter.OVER_50MB,
+            onClick = { viewModel.setSizeFilter(SearchSizeFilter.OVER_50MB) },
+            label = { Text(stringResource(R.string.search_filter_size_large)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sortField == SortField.DATE,
+            onClick = { viewModel.setSortField(SortField.DATE) },
+            label = { Text(stringResource(R.string.files_sort_date)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sortField == SortField.NAME,
+            onClick = { viewModel.setSortField(SortField.NAME) },
+            label = { Text(stringResource(R.string.files_sort_name)) },
+          )
+        }
+        item {
+          FilterChip(
+            selected = state.sortField == SortField.SIZE,
+            onClick = { viewModel.setSortField(SortField.SIZE) },
+            label = { Text(stringResource(R.string.files_sort_size)) },
+          )
+        }
       }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(10.dp))
 
     when {
-      state.query.isBlank() -> {
+      !hasActiveFilter -> {
         LazyColumn(
           modifier = Modifier.fillMaxSize(),
           contentPadding =
@@ -203,11 +282,24 @@ fun SearchScreen(
     FileDetailsBottomSheet(
       file = file,
       context = context,
+      onPreview = {
+        viewModel.openPreview(file)
+        selectedFile = null
+      },
       onToggleFavorite = {
         viewModel.toggleFavorite(file)
         selectedFile = null
       },
       onDismiss = { selectedFile = null },
+    )
+  }
+
+  state.previewState?.let { preview ->
+    FilePreviewDialog(
+      file = preview.file,
+      textContent = preview.textContent,
+      isLoadingText = preview.isLoadingText,
+      onDismiss = viewModel::dismissPreview,
     )
   }
 }

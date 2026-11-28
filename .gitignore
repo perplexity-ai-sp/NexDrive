@@ -16,3 +16,12 @@
 local.properties
 .env
 debug.keystore
+*.jks
+*.keystore
+*.apk
+*.aab
+tdlib_sessions/
+*.tdlib/
+.tdlib-build/
+.build-outputs/
+app/src/main/jniLibs/

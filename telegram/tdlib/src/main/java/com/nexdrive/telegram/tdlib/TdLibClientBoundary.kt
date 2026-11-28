@@ -1,5 +1,6 @@
 package com.nexdrive.telegram.tdlib
 
+import android.os.Build
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,12 +31,18 @@ interface TdLibClientBoundary {
 
   suspend fun submitTwoStepPassword(password: String): TdOperationResult<Unit>
 
+  suspend fun dispatchUpload(request: TdUploadRequest): TdOperationResult<String>
+
+  suspend fun dispatchDownload(request: TdDownloadRequest): TdOperationResult<String>
+
   suspend fun logout(): TdOperationResult<Unit>
 }
 
 class DefaultTdLibClientBoundary(
   private val nativeLoader: TdLibNativeLoader = SystemTdLibNativeLoader(),
 ) : TdLibClientBoundary {
+
+  private val jniDispatcher = TdLibJniDispatcher()
 
   private val _authorizationState =
     MutableStateFlow<TdAuthorizationState>(TdAuthorizationState.CheckingNativeLibrary)
@@ -51,6 +58,7 @@ class DefaultTdLibClientBoundary(
         nativeStatus = TdLibNativeStatus(isLoaded = false),
         credentialSource = TdCredentialSource.NONE,
         sessionDirectoryPath = "",
+        hasPersistedSessionDb = false,
         connectionState = TdConnectionState.DISCONNECTED,
         lastEventSummary = "Initialized boundary",
       ),
@@ -70,6 +78,7 @@ class DefaultTdLibClientBoundary(
 
     val nativeStatus = nativeLoader.inspectAndLoad()
     val source = activeCredentials?.source ?: TdCredentialSource.NONE
+    val hasSessionDb = File(sessionRootDir, "tdlib_db/td.binlog").exists()
 
     if (!nativeStatus.isLoaded) {
       _connectionState.value = TdConnectionState.DISCONNECTED
@@ -83,6 +92,7 @@ class DefaultTdLibClientBoundary(
         nativeStatus = nativeStatus,
         credentialSource = source,
         sessionPath = sessionRootDir.absolutePath,
+        hasSessionDb = hasSessionDb,
         connection = TdConnectionState.DISCONNECTED,
         summary = "Native TDLib binary check: missing lib${nativeStatus.libraryName}.so",
       )
@@ -95,25 +105,50 @@ class DefaultTdLibClientBoundary(
         nativeStatus = nativeStatus,
         credentialSource = TdCredentialSource.NONE,
         sessionPath = sessionRootDir.absolutePath,
+        hasSessionDb = hasSessionDb,
         connection = TdConnectionState.DISCONNECTED,
         summary = "TDLib native loaded; waiting for valid api_id and api_hash",
       )
-    } else {
-      val creds = activeCredentials!!
-      _connectionState.value = TdConnectionState.CONNECTING
-      _authorizationState.value =
-        TdAuthorizationState.WaitingPhoneNumber(
-          credentialSource = creds.source,
-          apiIdMasked = creds.maskedApiId(),
-        )
-      updateDiagnostics(
-        nativeStatus = nativeStatus,
-        credentialSource = creds.source,
-        sessionPath = sessionRootDir.absolutePath,
-        connection = TdConnectionState.CONNECTING,
-        summary = "TDLib native loaded; credentials ready (${creds.source.name})",
-      )
+      return
     }
+
+    val creds = activeCredentials!!
+    if (nativeStatus.hasJavaBindings) {
+      val started =
+        jniDispatcher.startClient(
+          onAuthStateChanged = { _authorizationState.value = it },
+          onConnectionStateChanged = { _connectionState.value = it },
+          onError = { err -> _authorizationState.value = TdAuthorizationState.Error(err) },
+        )
+      if (started) {
+        jniDispatcher.sendSetTdlibParameters(
+          TdLibParametersConfig(
+            databaseDirectory = File(sessionRootDir, "tdlib_db").absolutePath,
+            filesDirectory = File(sessionRootDir, "tdlib_files").absolutePath,
+            apiId = creds.apiId,
+            apiHash = creds.apiHash,
+            deviceModel = Build.MODEL ?: "Android",
+            systemVersion = Build.VERSION.RELEASE ?: "14",
+          ),
+          onFailure = { err -> _authorizationState.value = TdAuthorizationState.Error(err) },
+        )
+      }
+    }
+
+    _connectionState.value = TdConnectionState.CONNECTING
+    _authorizationState.value =
+      TdAuthorizationState.WaitingPhoneNumber(
+        credentialSource = creds.source,
+        apiIdMasked = creds.maskedApiId(),
+      )
+    updateDiagnostics(
+      nativeStatus = nativeStatus,
+      credentialSource = creds.source,
+      sessionPath = sessionRootDir.absolutePath,
+      hasSessionDb = hasSessionDb,
+      connection = TdConnectionState.CONNECTING,
+      summary = "TDLib native ready (${creds.source.name}, sessionRecovery=$hasSessionDb)",
+    )
   }
 
   override suspend fun updateCredentials(credentials: TdApiCredentials): TdOperationResult<Unit> {
@@ -125,6 +160,8 @@ class DefaultTdLibClientBoundary(
     }
     activeCredentials = credentials
     val nativeStatus = nativeLoader.inspectAndLoad()
+    val hasSessionDb = sessionRoot?.let { File(it, "tdlib_db/td.binlog").exists() } ?: false
+
     if (!nativeStatus.isLoaded) {
       _authorizationState.value =
         TdAuthorizationState.MissingNativeBinary(
@@ -136,6 +173,7 @@ class DefaultTdLibClientBoundary(
         nativeStatus = nativeStatus,
         credentialSource = credentials.source,
         sessionPath = sessionRoot?.absolutePath.orEmpty(),
+        hasSessionDb = hasSessionDb,
         connection = TdConnectionState.DISCONNECTED,
         summary = "Saved credentials (${credentials.source.name}); awaiting libtdjni.so",
       )
@@ -146,18 +184,7 @@ class DefaultTdLibClientBoundary(
       )
     }
 
-    _authorizationState.value =
-      TdAuthorizationState.WaitingPhoneNumber(
-        credentialSource = credentials.source,
-        apiIdMasked = credentials.maskedApiId(),
-      )
-    updateDiagnostics(
-      nativeStatus = nativeStatus,
-      credentialSource = credentials.source,
-      sessionPath = sessionRoot?.absolutePath.orEmpty(),
-      connection = TdConnectionState.CONNECTING,
-      summary = "Credentials updated (${credentials.source.name})",
-    )
+    sessionRoot?.let { initialize(it, credentials) }
     return TdOperationResult.Success(Unit)
   }
 
@@ -183,12 +210,18 @@ class DefaultTdLibClientBoundary(
         message = "Telegram api_id and api_hash must be configured first",
       )
     }
-    // Note: Real JNI call `Client.send(TdApi.SetAuthenticationPhoneNumber(...))` hooks here
-    // once org.drinkless.tdlib.Client and libtdjni.so are linked. Never log raw phone numbers.
+    if (jniDispatcher.isClientActive) {
+      var dispatchError: String? = null
+      jniDispatcher.sendPhoneNumber(sanitized) { dispatchError = it }
+      if (dispatchError != null) {
+        return TdOperationResult.Failure(code = 500, message = dispatchError!!)
+      }
+    }
     updateDiagnostics(
       nativeStatus = nativeStatus,
       credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
       sessionPath = sessionRoot?.absolutePath.orEmpty(),
+      hasSessionDb = sessionRoot?.let { File(it, "tdlib_db/td.binlog").exists() } ?: false,
       connection = TdConnectionState.CONNECTING,
       summary = "Phone authentication dispatched via JNI boundary",
     )
@@ -211,7 +244,13 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = true,
       )
     }
-    // Never log verification codes.
+    if (jniDispatcher.isClientActive) {
+      var dispatchError: String? = null
+      jniDispatcher.sendAuthCode(digits) { dispatchError = it }
+      if (dispatchError != null) {
+        return TdOperationResult.Failure(code = 400, message = dispatchError!!)
+      }
+    }
     return TdOperationResult.Success(Unit)
   }
 
@@ -230,11 +269,52 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = true,
       )
     }
-    // Never log passwords.
+    if (jniDispatcher.isClientActive) {
+      var dispatchError: String? = null
+      jniDispatcher.sendPassword(password) { dispatchError = it }
+      if (dispatchError != null) {
+        return TdOperationResult.Failure(code = 401, message = dispatchError!!)
+      }
+    }
     return TdOperationResult.Success(Unit)
   }
 
+  override suspend fun dispatchUpload(request: TdUploadRequest): TdOperationResult<String> {
+    val nativeStatus = nativeLoader.inspectAndLoad()
+    if (!nativeStatus.isLoaded || _authorizationState.value !is TdAuthorizationState.Ready) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram session must be connected with libtdjni.so to upload files",
+        requiresNativeLibrary = !nativeStatus.isLoaded,
+      )
+    }
+    return TdOperationResult.Failure(
+      code = 501,
+      message = "Live SendMessage document upload requires full TdApi.SendMessage binding",
+      requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+    )
+  }
+
+  override suspend fun dispatchDownload(request: TdDownloadRequest): TdOperationResult<String> {
+    val nativeStatus = nativeLoader.inspectAndLoad()
+    if (!nativeStatus.isLoaded || _authorizationState.value !is TdAuthorizationState.Ready) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram session must be connected with libtdjni.so to download files",
+        requiresNativeLibrary = !nativeStatus.isLoaded,
+      )
+    }
+    return TdOperationResult.Failure(
+      code = 501,
+      message = "Live DownloadFile stream requires full TdApi.DownloadFile binding",
+      requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+    )
+  }
+
   override suspend fun logout(): TdOperationResult<Unit> {
+    if (jniDispatcher.isClientActive) {
+      jniDispatcher.sendLogout {}
+    }
     sessionRoot?.let { root ->
       File(root, "tdlib_db").deleteRecursively()
       File(root, "tdlib_files").deleteRecursively()
@@ -261,6 +341,7 @@ class DefaultTdLibClientBoundary(
       nativeStatus = nativeStatus,
       credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
       sessionPath = sessionRoot?.absolutePath.orEmpty(),
+      hasSessionDb = false,
       connection = TdConnectionState.DISCONNECTED,
       summary = "Cleared local TDLib session directories",
     )
@@ -276,6 +357,7 @@ class DefaultTdLibClientBoundary(
     nativeStatus: TdLibNativeStatus,
     credentialSource: TdCredentialSource,
     sessionPath: String,
+    hasSessionDb: Boolean,
     connection: TdConnectionState,
     summary: String,
   ) {
@@ -284,6 +366,7 @@ class DefaultTdLibClientBoundary(
         nativeStatus = nativeStatus,
         credentialSource = credentialSource,
         sessionDirectoryPath = sessionPath,
+        hasPersistedSessionDb = hasSessionDb,
         connectionState = connection,
         lastEventSummary = summary,
       )

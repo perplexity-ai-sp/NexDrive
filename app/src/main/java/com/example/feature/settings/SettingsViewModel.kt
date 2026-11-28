@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.common.DiagnosticLogEntry
 import com.example.core.common.DiagnosticLogger
+import com.example.core.security.AppSecurityManager
 import com.example.domain.AppLanguage
 import com.example.domain.AppThemeMode
 import com.example.domain.PreferencesRepository
@@ -15,6 +16,7 @@ import com.example.domain.SafRootInfo
 import com.example.domain.StorageRepository
 import com.example.domain.UserPreferences
 import com.example.domain.ViewLayoutMode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,13 +28,18 @@ data class SettingsUiState(
   val safRoots: List<SafRootInfo> = emptyList(),
   val appCacheBytes: Long = 0L,
   val diagnosticLogs: List<DiagnosticLogEntry> = emptyList(),
+  val hasPinConfigured: Boolean = false,
+  val isBiometricAvailable: Boolean = false,
 )
 
 class SettingsViewModel(
   private val preferencesRepository: PreferencesRepository,
   private val storageRepository: StorageRepository,
   private val diagnosticLogger: DiagnosticLogger,
+  private val appSecurityManager: AppSecurityManager,
 ) : ViewModel() {
+
+  private val hasPinState = MutableStateFlow(appSecurityManager.hasPinConfigured())
 
   val uiState: StateFlow<SettingsUiState> =
     combine(
@@ -40,18 +47,24 @@ class SettingsViewModel(
         preferencesRepository.safRoots,
         storageRepository.observeDeviceOverview(),
         diagnosticLogger.entries,
-      ) { prefs, roots, overview, logs ->
+        hasPinState,
+      ) { prefs, roots, overview, logs, hasPin ->
         SettingsUiState(
           preferences = prefs,
           safRoots = roots,
           appCacheBytes = overview.appCacheBytes,
           diagnosticLogs = logs,
+          hasPinConfigured = hasPin,
+          isBiometricAvailable = appSecurityManager.isBiometricAvailable(),
         )
       }
       .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SettingsUiState(),
+        initialValue = SettingsUiState(
+          hasPinConfigured = appSecurityManager.hasPinConfigured(),
+          isBiometricAvailable = appSecurityManager.isBiometricAvailable(),
+        ),
       )
 
   fun setThemeMode(mode: AppThemeMode) {
@@ -68,6 +81,24 @@ class SettingsViewModel(
 
   fun setDefaultViewMode(mode: ViewLayoutMode) {
     viewModelScope.launch { preferencesRepository.setDefaultViewMode(mode) }
+  }
+
+  fun savePinAndEnableLock(pin: String): Boolean {
+    val ok = appSecurityManager.savePin(pin).isSuccess
+    if (ok) {
+      hasPinState.value = true
+      viewModelScope.launch { preferencesRepository.setAppLockEnabled(true) }
+    }
+    return ok
+  }
+
+  fun setAppLockEnabled(enabled: Boolean) {
+    if (enabled && !appSecurityManager.hasPinConfigured()) return
+    viewModelScope.launch { preferencesRepository.setAppLockEnabled(enabled) }
+  }
+
+  fun setBiometricUnlockEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setBiometricUnlockEnabled(enabled) }
   }
 
   fun removeSafRoot(context: Context, uriString: String) {
@@ -95,9 +126,15 @@ class SettingsViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val storageRepository: StorageRepository,
     private val diagnosticLogger: DiagnosticLogger,
+    private val appSecurityManager: AppSecurityManager,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-      SettingsViewModel(preferencesRepository, storageRepository, diagnosticLogger) as T
+      SettingsViewModel(
+        preferencesRepository,
+        storageRepository,
+        diagnosticLogger,
+        appSecurityManager,
+      ) as T
   }
 }

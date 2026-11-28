@@ -19,6 +19,9 @@ class DeviceStorageInspector(private val context: Context) {
   val workspaceRootDir: File
     get() = File(context.filesDir, "NexDriveWorkspace").apply { if (!exists()) mkdirs() }
 
+  val trashRootDir: File
+    get() = File(context.filesDir, "NexDriveTrash").apply { if (!exists()) mkdirs() }
+
   suspend fun readStorageStats(): RawDeviceStorageStats =
     withContext(Dispatchers.IO) {
       val path = Environment.getDataDirectory().absolutePath

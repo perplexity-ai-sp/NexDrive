@@ -5,6 +5,7 @@ import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
+import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,8 @@ interface PreferencesRepository {
   suspend fun setDefaultViewMode(mode: ViewLayoutMode)
   suspend fun setShowHiddenFiles(show: Boolean)
   suspend fun setSort(field: SortField, direction: SortDirection)
+  suspend fun setAppLockEnabled(enabled: Boolean)
+  suspend fun setBiometricUnlockEnabled(enabled: Boolean)
   suspend fun addSafRoot(root: SafRootInfo)
   suspend fun removeSafRoot(uriString: String)
 }
@@ -29,6 +32,8 @@ interface StorageRepository {
   fun observeFavorites(): Flow<List<FileNode>>
   fun observeRecentActivities(limit: Int = 10): Flow<List<ActivityRecord>>
   fun observeRecycleBinCount(): Flow<Int>
+  fun observeTrashItems(): Flow<List<TrashItemNode>>
+  fun observeAllLocalFiles(): Flow<List<FileNode>>
 
   suspend fun refreshStorageIndex()
   suspend fun listDirectory(
@@ -36,6 +41,28 @@ interface StorageRepository {
     showHidden: Boolean,
   ): Result<List<FileNode>>
   suspend fun createFolder(parentUriOrPath: String?, folderName: String): Result<FileNode>
+  suspend fun createFile(
+    parentUriOrPath: String?,
+    fileName: String,
+    initialContent: String = "",
+  ): Result<FileNode>
+  suspend fun renameItem(file: FileNode, newName: String): Result<FileNode>
+  suspend fun copyItems(items: List<FileNode>, destinationParentUriOrPath: String?): Result<Int>
+  suspend fun moveItems(items: List<FileNode>, destinationParentUriOrPath: String?): Result<Int>
+  suspend fun deleteItems(items: List<FileNode>, moveToTrash: Boolean = true): Result<Int>
+  suspend fun computeSha256(file: FileNode): Result<String>
+  suspend fun findLargeFiles(minSizeBytes: Long): Result<List<FileNode>>
+  suspend fun findDuplicateFiles(): Result<List<DuplicateGroup>>
+  suspend fun findEmptyFolders(): Result<List<FileNode>>
+  suspend fun compressToZip(items: List<FileNode>, archiveName: String): Result<FileNode>
+  suspend fun inspectZipArchive(file: FileNode): Result<List<ZipEntryInfo>>
+  suspend fun extractZipArchive(file: FileNode, destinationFolderName: String): Result<FileNode>
+  suspend fun readTextPreview(file: FileNode, maxBytes: Int = 65_536): Result<String>
+  suspend fun encryptFileWithPassphrase(file: FileNode, passphrase: CharArray): Result<FileNode>
+  suspend fun decryptFileWithPassphrase(file: FileNode, passphrase: CharArray): Result<FileNode>
+  suspend fun restoreTrashItem(itemId: String): Result<Unit>
+  suspend fun deleteTrashItemForever(itemId: String): Result<Unit>
+  suspend fun emptyTrash(): Result<Unit>
   suspend fun importMediaUri(targetDirPath: String?, sourceUri: Uri): Result<FileNode>
   suspend fun toggleFavorite(file: FileNode)
   suspend fun recordRecentAccess(file: FileNode)
@@ -48,8 +75,11 @@ interface CloudRepository {
   val diagnostics: StateFlow<TdLibDiagnostics>
 
   fun observeCloudSummary(): Flow<CloudSummary>
-  fun observeCloudFolders(): Flow<List<CloudFolderNode>>
+  fun observeCloudFolders(driveType: TdLogicalDriveType? = null): Flow<List<CloudFolderNode>>
   fun observeCloudFiles(folderId: String? = null): Flow<List<CloudFileItem>>
+  fun observeSyncState(driveType: TdLogicalDriveType): Flow<CloudSyncInfo>
+  fun observeTransfers(): Flow<List<TransferTaskItem>>
+
   suspend fun loadSavedCredentials(): TdApiCredentials?
   suspend fun initializeTdLib()
   suspend fun saveCredentials(apiId: Int, apiHash: String): TdOperationResult<Unit>
@@ -57,6 +87,52 @@ interface CloudRepository {
   suspend fun submitCode(code: String): TdOperationResult<Unit>
   suspend fun submitPassword(password: String): TdOperationResult<Unit>
   suspend fun logout(): TdOperationResult<Unit>
+
+  suspend fun createCloudFolder(
+    name: String,
+    parentId: String?,
+    colorHex: Long,
+    iconKey: String,
+    driveType: TdLogicalDriveType,
+  ): Result<CloudFolderNode>
+
+  suspend fun renameCloudFolder(folderId: String, newName: String): Result<Unit>
+  suspend fun deleteCloudFolder(folderId: String): Result<Unit>
+  suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit>
+  suspend fun queueUploadToCloud(
+    localFile: FileNode,
+    folderId: String,
+    driveType: TdLogicalDriveType,
+  ): TdOperationResult<String>
+  suspend fun queueDownloadFromCloud(
+    cloudFile: CloudFileItem,
+    destinationPath: String,
+  ): TdOperationResult<String>
+  suspend fun pauseTransferTask(taskId: String)
+  suspend fun resumeTransferTask(taskId: String): TdOperationResult<Unit>
+  suspend fun retryTransferTask(taskId: String): TdOperationResult<Unit>
+  suspend fun cancelTransferTask(taskId: String)
+  suspend fun dismissTransferTask(taskId: String)
+  suspend fun clearFinishedTransfers()
+}
+
+interface BackupRepository {
+  fun observeConfigurations(): Flow<List<BackupConfiguration>>
+  fun observeHistory(): Flow<List<BackupHistoryItem>>
+
+  suspend fun saveConfiguration(
+    folderUri: String,
+    folderDisplayName: String,
+    wifiOnly: Boolean,
+    chargingOnly: Boolean,
+    frequency: BackupFrequency,
+    excludedExtensionsCsv: String,
+    maxConcurrentTransfers: Int,
+  ): Result<BackupConfiguration>
+
+  suspend fun setConfigurationEnabled(configId: String, enabled: Boolean)
+  suspend fun deleteConfiguration(configId: String)
+  suspend fun runBackupNow(configId: String): Result<BackupHistoryItem>
 }
 
 interface SearchRepository {

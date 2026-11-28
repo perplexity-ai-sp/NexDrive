@@ -4,12 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,16 +26,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -262,18 +277,32 @@ fun FileThumbnail(file: FileNode, modifier: Modifier = Modifier) {
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileNodeRow(
   file: FileNode,
   onClick: () -> Unit,
   onToggleFavorite: () -> Unit,
+  isSelected: Boolean = false,
+  onLongClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val containerColor =
+    if (isSelected) MaterialTheme.colorScheme.surfaceVariant
+    else MaterialTheme.colorScheme.surface
+  val borderColor =
+    if (isSelected) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outline
+
   Surface(
-    modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp))
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     shape = RoundedCornerShape(18.dp),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    color = containerColor,
+    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -304,48 +333,17 @@ fun FileNodeRow(
           overflow = TextOverflow.Ellipsis,
         )
       }
-      IconButton(
-        onClick = onToggleFavorite,
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("fav_${file.id}"),
-      ) {
+      if (isSelected) {
         Icon(
-          imageVector = if (file.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarOutline,
-          contentDescription =
-            stringResource(
-              if (file.isFavorite) R.string.files_favorite_remove else R.string.files_favorite_add,
-            ),
-          tint =
-            if (file.isFavorite) MaterialTheme.colorScheme.secondary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+          imageVector = Icons.Rounded.CheckCircle,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(horizontal = 10.dp),
         )
-      }
-    }
-  }
-}
-
-@Composable
-fun FileNodeGridCard(
-  file: FileNode,
-  onClick: () -> Unit,
-  onToggleFavorite: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    modifier = modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
-    shape = RoundedCornerShape(20.dp),
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-  ) {
-    Column(modifier = Modifier.padding(14.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        FileThumbnail(file = file)
+      } else {
         IconButton(
           onClick = onToggleFavorite,
-          modifier = Modifier.minimumInteractiveComponentSize(),
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("fav_${file.id}"),
         ) {
           Icon(
             imageVector = if (file.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarOutline,
@@ -357,6 +355,67 @@ fun FileNodeGridCard(
               if (file.isFavorite) MaterialTheme.colorScheme.secondary
               else MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FileNodeGridCard(
+  file: FileNode,
+  onClick: () -> Unit,
+  onToggleFavorite: () -> Unit,
+  isSelected: Boolean = false,
+  onLongClick: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val containerColor =
+    if (isSelected) MaterialTheme.colorScheme.surfaceVariant
+    else MaterialTheme.colorScheme.surface
+  val borderColor =
+    if (isSelected) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outline
+
+  Surface(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(20.dp))
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    shape = RoundedCornerShape(20.dp),
+    color = containerColor,
+    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+  ) {
+    Column(modifier = Modifier.padding(14.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        FileThumbnail(file = file)
+        if (isSelected) {
+          Icon(
+            imageVector = Icons.Rounded.CheckCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        } else {
+          IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = if (file.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+              contentDescription =
+                stringResource(
+                  if (file.isFavorite) R.string.files_favorite_remove else R.string.files_favorite_add,
+                ),
+              tint =
+                if (file.isFavorite) MaterialTheme.colorScheme.secondary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
       Spacer(modifier = Modifier.height(10.dp))
@@ -379,13 +438,24 @@ fun FileNodeGridCard(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FileDetailsBottomSheet(
   file: FileNode,
   context: Context,
   onToggleFavorite: () -> Unit,
   onDismiss: () -> Unit,
+  sha256: String? = null,
+  onComputeSha256: (() -> Unit)? = null,
+  onPreview: (() -> Unit)? = null,
+  onUploadToCloud: (() -> Unit)? = null,
+  onCompressZip: (() -> Unit)? = null,
+  onEncryptFile: (() -> Unit)? = null,
+  onDecryptFile: (() -> Unit)? = null,
+  onRename: (() -> Unit)? = null,
+  onCopy: (() -> Unit)? = null,
+  onMove: (() -> Unit)? = null,
+  onDelete: (() -> Unit)? = null,
 ) {
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -408,9 +478,93 @@ fun FileDetailsBottomSheet(
           )
         }
       }
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(14.dp))
       HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(10.dp))
+
+      if (file.source != FileSource.TELEGRAM_CLOUD &&
+        (onPreview != null || onUploadToCloud != null || onCompressZip != null ||
+          onEncryptFile != null || onDecryptFile != null ||
+          onRename != null || onCopy != null || onMove != null || onDelete != null)
+      ) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (!file.isDirectory) {
+            onPreview?.let {
+              AssistChip(
+                onClick = it,
+                label = { Text(stringResource(R.string.files_action_preview)) },
+                leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.size(18.dp)) },
+              )
+            }
+            onUploadToCloud?.let {
+              AssistChip(
+                onClick = it,
+                label = { Text(stringResource(R.string.files_action_upload_cloud)) },
+                leadingIcon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp)) },
+              )
+            }
+          }
+          onCompressZip?.let {
+            AssistChip(
+              onClick = it,
+              label = { Text(stringResource(R.string.files_action_zip)) },
+              leadingIcon = { Icon(Icons.Outlined.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+          }
+          if (!file.isDirectory) {
+            if (file.name.endsWith(".nxenc", ignoreCase = true)) {
+              onDecryptFile?.let {
+                AssistChip(
+                  onClick = it,
+                  label = { Text(stringResource(R.string.files_action_decrypt)) },
+                  leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+              }
+            } else {
+              onEncryptFile?.let {
+                AssistChip(
+                  onClick = it,
+                  label = { Text(stringResource(R.string.files_action_encrypt)) },
+                  leadingIcon = { Icon(Icons.Outlined.EnhancedEncryption, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+              }
+            }
+          }
+          onRename?.let {
+            AssistChip(
+              onClick = it,
+              label = { Text(stringResource(R.string.files_action_rename)) },
+              leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+          }
+          onCopy?.let {
+            AssistChip(
+              onClick = it,
+              label = { Text(stringResource(R.string.files_action_copy)) },
+              leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+          }
+          onMove?.let {
+            AssistChip(
+              onClick = it,
+              label = { Text(stringResource(R.string.files_action_move)) },
+              leadingIcon = { Icon(Icons.Outlined.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+          }
+          onDelete?.let {
+            AssistChip(
+              onClick = it,
+              label = { Text(stringResource(R.string.files_action_delete)) },
+              leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+      }
+
       DetailRow(
         label = stringResource(R.string.files_details_size),
         value = if (file.isDirectory) "—" else ByteFormatter.format(file.sizeBytes),
@@ -431,7 +585,22 @@ fun FileDetailsBottomSheet(
         label = stringResource(R.string.files_details_path),
         value = file.uriOrPath,
       )
-      Spacer(modifier = Modifier.height(18.dp))
+      if (!file.isDirectory && file.source != FileSource.TELEGRAM_CLOUD) {
+        if (!sha256.isNullOrBlank()) {
+          DetailRow(
+            label = stringResource(R.string.files_sha256_label),
+            value = sha256,
+          )
+        } else if (onComputeSha256 != null) {
+          Spacer(modifier = Modifier.height(4.dp))
+          AssistChip(
+            onClick = onComputeSha256,
+            label = { Text(stringResource(R.string.files_compute_sha256)) },
+            leadingIcon = { Icon(Icons.Outlined.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp)) },
+          )
+        }
+      }
+      Spacer(modifier = Modifier.height(16.dp))
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -479,7 +648,7 @@ fun FileDetailsBottomSheet(
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
@@ -495,28 +664,45 @@ private fun DetailRow(label: String, value: String) {
   }
 }
 
-private fun shareLocalFile(context: Context, file: FileNode) {
-  val shareUri =
-    runCatching {
-      if (file.uriOrPath.startsWith("content://")) {
-        Uri.parse(file.uriOrPath)
-      } else {
-        FileProvider.getUriForFile(
-          context,
-          "${context.packageName}.fileprovider",
-          File(file.uriOrPath),
-        )
+fun shareLocalFile(context: Context, file: FileNode) {
+  shareLocalFiles(context, listOf(file))
+}
+
+fun shareLocalFiles(context: Context, files: List<FileNode>) {
+  val uris =
+    files
+      .filter { !it.isDirectory && it.source != FileSource.TELEGRAM_CLOUD }
+      .mapNotNull { file ->
+        runCatching {
+          if (file.uriOrPath.startsWith("content://")) {
+            Uri.parse(file.uriOrPath)
+          } else {
+            FileProvider.getUriForFile(
+              context,
+              "${context.packageName}.fileprovider",
+              File(file.uriOrPath),
+            )
+          }
+        }.getOrNull()
       }
-    }.getOrNull() ?: return
+  if (uris.isEmpty()) return
 
   val intent =
-    Intent(Intent.ACTION_SEND).apply {
-      type = file.mimeType.ifBlank { "*/*" }
-      putExtra(Intent.EXTRA_STREAM, shareUri)
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    if (uris.size == 1) {
+      Intent(Intent.ACTION_SEND).apply {
+        type = files.first().mimeType.ifBlank { "*/*" }
+        putExtra(Intent.EXTRA_STREAM, uris.first())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+    } else {
+      Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "*/*"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
     }
   val chooser =
-    Intent.createChooser(intent, file.name).apply {
+    Intent.createChooser(intent, files.first().name).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
   context.startActivity(chooser)
