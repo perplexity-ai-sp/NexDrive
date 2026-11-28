@@ -51,8 +51,8 @@ jobs:
             telegram/tdlib/src/main/java/org/drinkless/tdlib
           key: tdlib-android-prebuilt-v1-${{ runner.os }}
 
-      - name: Build official Telegram TDLib (when requested and not cached)
-        if: ${{ inputs.build_tdlib == true && steps.tdlib_cache.outputs.cache-hit != 'true' }}
+      - name: Build official Telegram TDLib (when not cached)
+        if: ${{ steps.tdlib_cache.outputs.cache-hit != 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y gperf php-cli cmake ninja-build curl wget unzip perl
