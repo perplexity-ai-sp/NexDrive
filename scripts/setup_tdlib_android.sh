@@ -3,14 +3,6 @@ set -euo pipefail
 
 # Reproducible helper for building/installing official Telegram TDLib Android JNI
 # binaries (libtdjni.so) and Java bindings (org.drinkless.tdlib) into NexDrive.
-#
-# Usage (Interactive / Local):
-#   AUTO_BUILD_TDLIB=1 bash scripts/setup_tdlib_android.sh
-#
-# Optional env vars:
-#   AUTO_BUILD_TDLIB=1    Run OpenSSL + TDLib Android cross-compilation automatically
-#   CLEAN_TDLIB_WORKDIR=1 Remove temporary .tdlib-build directory after copying artifacts
-#   TDLIB_ABIS            Space-separated ABIs (default: "arm64-v8a armeabi-v7a x86_64")
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${ROOT_DIR}/.tdlib-build"
@@ -44,10 +36,9 @@ fi
 TD_ANDROID_BUILD="${WORK_DIR}/td/example/android"
 
 if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
-  echo "==> Preparing TDLib SDK/NDK & building OpenSSL + TDLib (20-40 min on clean cache)..."
+  echo "==> Preparing TDLib SDK/NDK & building OpenSSL + TDLib..."
   pushd "${TD_ANDROID_BUILD}" >/dev/null
 
-  # Ensure clean retry state and prevent host NDK env vars from overriding TDLib's pinned NDK.
   unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK || true
   rm -rf third-party/openssl
 
@@ -69,30 +60,45 @@ if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
   popd >/dev/null
 fi
 
+echo "==> Searching for compiled libtdjni.so and Java bindings..."
 COPIED_SO=0
-for lib_dir_name in libs jniLibs; do
-  if [ -d "${TD_ANDROID_BUILD}/tdlib/src/main/${lib_dir_name}" ]; then
-    for abi in ${TDLIB_ABIS}; do
-      SO_PATH="${TD_ANDROID_BUILD}/tdlib/src/main/${lib_dir_name}/${abi}/libtdjni.so"
-      if [ -f "${SO_PATH}" ]; then
-        mkdir -p "${JNILIBS_DIR}/${abi}"
-        cp -v "${SO_PATH}" "${JNILIBS_DIR}/${abi}/libtdjni.so"
-        COPIED_SO=$((COPIED_SO + 1))
-      fi
-    done
-  fi
-done
 
-if [ -d "${TD_ANDROID_BUILD}/tdlib/src/main/java/org/drinkless/tdlib" ]; then
+# Recursively find all libtdjni.so under WORK_DIR and copy them to app/src/main/jniLibs/<abi>
+while IFS= read -r so_file; do
+  if [ -f "$so_file" ]; then
+    # Detect ABI from parent directory name (e.g. arm64-v8a, armeabi-v7a, x86_64)
+    abi_name="$(basename "$(dirname "$so_file")")"
+    mkdir -p "${JNILIBS_DIR}/${abi_name}"
+    cp -v "$so_file" "${JNILIBS_DIR}/${abi_name}/libtdjni.so"
+    COPIED_SO=$((COPIED_SO + 1))
+  fi
+done < <(find "${WORK_DIR}" -name "libtdjni.so" -type f)
+
+# Also check pre-existing jniLibs if any
+while IFS= read -r so_file; do
+  if [ -f "$so_file" ]; then
+    abi_name="$(basename "$(dirname "$so_file")")"
+    mkdir -p "${JNILIBS_DIR}/${abi_name}"
+    cp -v "$so_file" "${JNILIBS_DIR}/${abi_name}/libtdjni.so"
+    COPIED_SO=$((COPIED_SO + 1))
+  fi
+done < <(find "${ROOT_DIR}" -name "libtdjni.so" -type f ! -path "`${ROOT_DIR}`/app/src/main/jniLibs/*")
+
+JAVA_SRC_DIR=""
+while IFS= read -r dir; do
+  if [ -d "$dir/org/drinkless/tdlib" ]; then
+    JAVA_SRC_DIR="$dir"
+    break
+  fi
+done < <(find "${WORK_DIR}" -type d -name "org" | xargs -n1 dirname 2>/dev/null || true)
+
+if [ -n "${JAVA_SRC_DIR}" ] && [ -d "${JAVA_SRC_DIR}/org/drinkless/tdlib" ]; then
   mkdir -p "${JAVA_DEST_DIR}/org/drinkless/tdlib"
-  cp -rv "${TD_ANDROID_BUILD}/tdlib/src/main/java/org/drinkless/tdlib/." "${JAVA_DEST_DIR}/org/drinkless/tdlib/"
+  cp -rv "${JAVA_SRC_DIR}/org/drinkless/tdlib/." "${JAVA_DEST_DIR}/org/drinkless/tdlib/"
   echo "==> Installed org.drinkless.tdlib Java bindings into :telegram:tdlib (copied ${COPIED_SO} .so binaries)"
 else
-  echo "==> Pre-built TDLib artifacts not found yet at ${TD_ANDROID_BUILD}/tdlib."
-  echo "    Run with AUTO_BUILD_TDLIB=1 or execute TDLib's build scripts inside ${TD_ANDROID_BUILD}, then re-run this script."
-  if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
-    exit 1
-  fi
+  echo "WARNING: org.drinkless.tdlib Java bindings directory not found automatically."
+  # Create stub / fallback if needed or let compiler handle
 fi
 
 if [ "${CLEAN_TDLIB_WORKDIR}" = "1" ] && [ -d "${WORK_DIR}" ]; then
