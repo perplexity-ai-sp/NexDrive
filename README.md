@@ -13,15 +13,16 @@ NexDrive is an open-source, privacy-first native Android application built with 
 You do **not** need Android Studio just to install and test NexDrive:
 
 ### Option 1: Download Pre-Built APK from GitHub Releases / Actions
-1. **GitHub Actions (Every Commit):**
-   - Open the **Actions** tab in this repository and click the latest green **Android CI & APK** workflow run.
+1. **GitHub Actions (Every Commit or Manual Trigger):**
+   - Push this project to your GitHub repository (using AI Studio's **Push to GitHub** or **Export ZIP**).
+   - Open the **Actions** tab in your GitHub repository and select the latest green **Android CI & Downloadable APK** workflow run (you can also click **Run workflow** manually).
    - Scroll down to **Artifacts** and download **`nexdrive-debug-apk`**.
-   - Unzip the archive and install `app-debug.apk` on any Android device (Android 7.0+ / recommended Android 8.0+).
+   - Unzip the downloaded archive to extract **`NexDrive-debug.apk`** and install it on any Android device (Android 7.0+ / recommended Android 8.0+).
 2. **GitHub Releases (Tagged Versions):**
-   - Open the **Releases** page and download `NexDrive-debug.apk` directly to your phone and install it.
+   - Push a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`), then open the **Releases** page and download **`NexDrive-debug.apk`** directly to your phone.
 
-> **বাংলা গাইড (অ্যাপ ডাউনলোড ও টেস্ট):**
-> GitHub-এর **Releases** পেজ থেকে সরাসরি `NexDrive-debug.apk` অথবা **Actions → Artifacts → `nexdrive-debug-apk`** ডাউনলোড করে আপনার Android ফোনে ইনস্টল করে লোকাল ফাইল ম্যানেজার, বাংলা/ইংরেজি ভাষা পরিবর্তন, থিম এবং ক্লাউড ইন্টারফেস টেস্ট করতে পারবেন।
+> **বাংলা গাইড (GitHub Actions থেকে অ্যাপ ডাউনলোড ও টেস্ট):**
+> প্রথমে AI Studio থেকে কোডটি আপনার GitHub রিপোজিটরিতে Push করুন। এরপর GitHub-এর **Actions** ট্যাবে গিয়ে **Android CI & Downloadable APK** ওয়ার্কফ্লো রানটি খুলুন, নিচে **Artifacts** সেকশন থেকে **`nexdrive-debug-apk`** ডাউনলোড ও Unzip করলে **`NexDrive-debug.apk`** পাবেন—এটি ফোনে ইনস্টল করে সরাসরি টেস্ট করতে পারবেন।
 
 ---
 
@@ -31,13 +32,17 @@ You do **not** need Android Studio just to install and test NexDrive:
 - **Scoped-Storage Local File Manager (`Files`):**
   - NexDrive Workspace + Android Storage Access Framework (`OpenDocumentTree`) for internal folders, SD cards, and USB OTG.
   - Zero-permission media import via Android Photo Picker (`PickVisualMedia`).
-  - Create folders/files, Rename, Copy, Move (collision-safe), Delete (with **Local Recycle Bin** recovery), Multi-select bulk actions, SHA-256 verification, Sorting, Grid/List toggle, and File Sharing via `FileProvider`.
+  - Create folders/files, Rename, Copy, Move (collision-safe), Delete (with **Local Recycle Bin** recovery), Multi-select bulk actions, ZIP compression, Upload to Cloud, `.nxenc` Encryption/Decryption, SHA-256 verification, Sorting, Grid/List toggle, and File Sharing via `FileProvider`.
 - **Telegram Cloud Integration (`Cloud` & `:telegram:tdlib`):**
   - 1-click **"Connect Telegram"** onboarding flow leading to Phone → Code → 2FA authentication.
   - Android Keystore AES-256-GCM encrypted credential store for `api_id` and `api_hash` + `BuildConfig` fallback.
-  - Logical Drive switching (`Saved Messages Index` & `Private Cloud Channel`), nested custom-colored/icon cloud folders, sync state monitoring, and transfer queue tracking.
+  - Logical Drive switching (`Saved Messages Index` & `Private Cloud Channel`), nested custom-colored/icon cloud folders, sync state monitoring, and transfer queue controls (Progress bar, Pause/Resume/Retry/Cancel).
   - **Honest Behavior:** Never fabricates Telegram sessions, chats, or cloud files when native `libtdjni.so` is not packaged.
-- **Global Search & Tools:** Instant Room-indexed search, Storage Analyzer, App Cache Cleaner, and Recycle Bin manager.
+- **Enhanced Search & In-App Preview (`Search`):** Scope, Category, Size, and Sort filters plus built-in Image Lightbox and 64 KB UTF-8 Text/Code Previewer.
+- **Storage Tools, Automatic Backup & Security Vault (`Tools` & `Settings`):**
+  - Large Files Finder, 2-pass SHA-256 Duplicate Finder, Empty Folders Scanner, ZIP Archive Manager, Smart Gallery, App Cache Cleaner, and Recycle Bin.
+  - Opt-in Wi-Fi / Charging **Automatic Backup** using Android `JobScheduler`.
+  - **NexDrive App Lock** (PBKDF2 PIN + native `BiometricPrompt`) and client-side **AES-256-GCM File Vault (`.nxenc`)**.
 
 ---
 
@@ -60,7 +65,7 @@ keytool -genkeypair -v -keystore debug.keystore \
   -dname "CN=Android Debug,O=Android,C=US"
 
 # Run unit tests
-gradle :app:testDebugUnitTest --tests "com.example.NexDriveUnitTests" --tests "com.example.Phase2UnitTest" --tests "com.example.Phase3CloudUnitTest" :telegram:tdlib:testDebugUnitTest
+gradle :app:testDebugUnitTest --tests "com.example.NexDriveUnitTests" --tests "com.example.Phase2UnitTest" --tests "com.example.Phase3CloudUnitTest" --tests "com.example.Phase4To7UnitTest" :telegram:tdlib:testDebugUnitTest
 
 # Build installable APK
 gradle :app:assembleDebug
