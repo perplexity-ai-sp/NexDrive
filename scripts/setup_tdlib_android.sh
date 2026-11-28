@@ -10,12 +10,13 @@ JNILIBS_DIR="${ROOT_DIR}/app/src/main/jniLibs"
 JAVA_DEST_DIR="${ROOT_DIR}/telegram/tdlib/src/main/java"
 AUTO_BUILD_TDLIB="${AUTO_BUILD_TDLIB:-0}"
 CLEAN_TDLIB_WORKDIR="${CLEAN_TDLIB_WORKDIR:-0}"
-TDLIB_ABIS="${TDLIB_ABIS:-arm64-v8a armeabi-v7a x86_64}"
+TDLIB_ABIS="${TDLIB_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
 
 run_with_yes() {
   (
     set +o pipefail
-    yes 2>/dev/null | "$@"
+    yes 2>/dev/null || true
+    "$@"
   )
 }
 
@@ -63,33 +64,26 @@ fi
 echo "==> Copying compiled libtdjni.so and Java bindings..."
 mkdir -p "${JNILIBS_DIR}"
 
-# Copy from official tdlib/libs output directories if present
-if [ -d "${TD_ANDROID_BUILD}/tdlib/libs" ]; then
-  for abi in ${TDLIB_ABIS}; do
-    if [ -f "${TD_ANDROID_BUILD}/tdlib/libs/${abi}/libtdjni.so" ]; then
-      mkdir -p "${JNILIBS_DIR}/${abi}"
-      cp -v "${TD_ANDROID_BUILD}/tdlib/libs/${abi}/libtdjni.so" "${JNILIBS_DIR}/${abi}/libtdjni.so"
-    fi
-  done
-fi
-
-if [ -d "${TD_ANDROID_BUILD}/tdlib/src/main/libs" ]; then
-  for abi in ${TDLIB_ABIS}; do
-    if [ -f "${TD_ANDROID_BUILD}/tdlib/src/main/libs/${abi}/libtdjni.so" ]; then
-      mkdir -p "${JNILIBS_DIR}/${abi}"
-      cp -v "${TD_ANDROID_BUILD}/tdlib/src/main/libs/${abi}/libtdjni.so" "${JNILIBS_DIR}/${abi}/libtdjni.so"
-    fi
-  done
-fi
-
-# Fallback: find libtdjni.so inside tdlib build directories (avoiding self-copy)
+# Find and copy libtdjni.so safely avoiding any self-copy or directory errors
 while IFS= read -r so_file; do
-  if [ -f "$so_file" ] && [[ "$so_file" != *"/app/src/main/jniLibs/"* ]]; then
+  if [ -f "$so_file" ]; then
     for abi in ${TDLIB_ABIS}; do
-      if [[ "$so_file" == *"/$abi/"* ]] || [[ "$so_file" == *"/$abi"* ]]; then
-        mkdir -p "${JNILIBS_DIR}/${abi}"
-        if [ "$so_file" != "${JNILIBS_DIR}/${abi}/libtdjni.so" ]; then
-          cp -v "$so_file" "${JNILIBS_DIR}/${abi}/libtdjni.so"
+      # Match ABI in path (e.g. /arm64-v8a/, -arm64-v8a-, etc.)
+      if [[ "$so_file" == *"/$abi/"* ]] || [[ "$so_file" == *"-${abi}-"* ]] || [[ "$so_file" == *"/$abi"* ]]; then
+        DEST_DIR="${JNILIBS_DIR}/${abi}"
+        mkdir -p "${DEST_DIR}"
+        DEST_FILE="${DEST_DIR}/libtdjni.so"
+        
+        # Resolve real paths to avoid 'same file' copy error
+        SRC_REAL="$(realpath "$so_file")"
+        if [ -f "$DEST_FILE" ]; then
+          DEST_REAL="$(realpath "$DEST_FILE")"
+        else
+          DEST_REAL=""
+        fi
+
+        if [ "$SRC_REAL" != "$DEST_REAL" ]; then
+          cp -v "$so_file" "$DEST_FILE"
         fi
         break
       fi
@@ -103,7 +97,7 @@ while IFS= read -r dir; do
     JAVA_SRC_DIR="$dir"
     break
   fi
-done < <(find "${WORK_DIR}" -type d -name "org" | xargs -n1 dirname 2>/dev/null || true)
+done < <(find "${WORK_DIR}" -type d -name "org" 2>/dev/null | xargs -n1 dirname 2>/dev/null || true)
 
 if [ -n "${JAVA_SRC_DIR}" ] && [ -d "${JAVA_SRC_DIR}/org/drinkless/tdlib" ]; then
   mkdir -p "${JAVA_DEST_DIR}/org/drinkless/tdlib"
