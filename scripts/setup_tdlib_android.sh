@@ -5,7 +5,6 @@ set -euo pipefail
 # binaries (libtdjni.so) and Java bindings (org.drinkless.tdlib) into NexDrive.
 #
 # Usage (Interactive / Local):
-#   export ANDROID_SDK_ROOT=/path/to/android-sdk
 #   AUTO_BUILD_TDLIB=1 bash scripts/setup_tdlib_android.sh
 #
 # Optional env vars:
@@ -22,7 +21,6 @@ CLEAN_TDLIB_WORKDIR="${CLEAN_TDLIB_WORKDIR:-0}"
 TDLIB_ABIS="${TDLIB_ABIS:-arm64-v8a armeabi-v7a x86_64}"
 
 run_with_yes() {
-  # Avoid SIGPIPE (exit 141) from `yes` failing the whole command under `set -o pipefail`.
   (
     set +o pipefail
     yes 2>/dev/null | "$@"
@@ -37,12 +35,6 @@ if ! command -v cmake >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 
-SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-if [ -z "${SDK_ROOT}" ] && [ "${AUTO_BUILD_TDLIB}" != "1" ]; then
-  echo "ERROR: ANDROID_SDK_ROOT / ANDROID_HOME is not set."
-  exit 1
-fi
-
 mkdir -p "${WORK_DIR}"
 if [ ! -d "${WORK_DIR}/td" ]; then
   echo "==> Cloning official TDLib repository..."
@@ -52,47 +44,28 @@ fi
 TD_ANDROID_BUILD="${WORK_DIR}/td/example/android"
 
 if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
-  echo "==> Preparing Android SDK/NDK & building OpenSSL + TDLib (20-40 min on clean cache)..."
+  echo "==> Preparing TDLib SDK/NDK & building OpenSSL + TDLib (20-40 min on clean cache)..."
   pushd "${TD_ANDROID_BUILD}" >/dev/null
+
+  # Ensure clean retry state and prevent host NDK env vars from overriding TDLib's pinned NDK.
+  unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK || true
+  rm -rf third-party/openssl
 
   if [ -x ./check-environment.sh ]; then
     ./check-environment.sh
   fi
 
-  SDK_MGR="${SDK_MGR:-}"
-  if [ -z "${SDK_MGR}" ] && [ -n "${SDK_ROOT}" ] && [ -d "${SDK_ROOT}/cmdline-tools" ]; then
-    SDK_MGR="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f | head -n 1 || true)"
-  fi
-
-  BUILT_WITH_SYSTEM_SDK=0
-  if [ -n "${SDK_ROOT}" ] && [ -d "${SDK_ROOT}" ] && [ -n "${SDK_MGR}" ] && [ -f ./fetch-sdk.sh ]; then
-    REQUIRED_PKGS="$(grep -oE '(ndk|cmake|platforms|build-tools);[A-Za-z0-9._-]+' ./fetch-sdk.sh | sort -u || true)"
-    if [ -n "${REQUIRED_PKGS}" ]; then
-      echo "==> Installing TDLib-required SDK packages into ${SDK_ROOT}:"
-      echo "${REQUIRED_PKGS}"
-      run_with_yes "${SDK_MGR}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
-      # shellcheck disable=SC2086
-      run_with_yes "${SDK_MGR}" --sdk_root="${SDK_ROOT}" ${REQUIRED_PKGS}
-      ln -sfn "${SDK_ROOT}" SDK
-      if ./build-openssl.sh "${SDK_ROOT}" && ./build-tdlib.sh "${SDK_ROOT}"; then
-        BUILT_WITH_SYSTEM_SDK=1
-      else
-        echo "==> System SDK build did not complete; falling back to TDLib's ./fetch-sdk.sh..."
-        rm -f SDK
-      fi
-    fi
-  fi
-
-  if [ "${BUILT_WITH_SYSTEM_SDK}" != "1" ]; then
+  if [ ! -d SDK ]; then
     echo "==> Running TDLib ./fetch-sdk.sh..."
     run_with_yes ./fetch-sdk.sh
-    ./build-openssl.sh
-    ./build-tdlib.sh
   fi
 
-  if [ -L SDK ]; then
-    rm -f SDK
-  fi
+  echo "==> Building OpenSSL for Android..."
+  ./build-openssl.sh
+
+  echo "==> Building TDLib & Java bindings for Android..."
+  ./build-tdlib.sh
+
   popd >/dev/null
 fi
 
