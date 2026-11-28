@@ -21,6 +21,14 @@ AUTO_BUILD_TDLIB="${AUTO_BUILD_TDLIB:-0}"
 CLEAN_TDLIB_WORKDIR="${CLEAN_TDLIB_WORKDIR:-0}"
 TDLIB_ABIS="${TDLIB_ABIS:-arm64-v8a armeabi-v7a x86_64}"
 
+run_with_yes() {
+  # Avoid SIGPIPE (exit 141) from `yes` failing the whole command under `set -o pipefail`.
+  (
+    set +o pipefail
+    yes 2>/dev/null | "$@"
+  )
+}
+
 echo "==> NexDrive TDLib Android Setup"
 echo "    Workspace: ${ROOT_DIR}"
 
@@ -56,25 +64,28 @@ if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
     SDK_MGR="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f | head -n 1 || true)"
   fi
 
-  USED_EXTERNAL_SDK=0
+  BUILT_WITH_SYSTEM_SDK=0
   if [ -n "${SDK_ROOT}" ] && [ -d "${SDK_ROOT}" ] && [ -n "${SDK_MGR}" ] && [ -f ./fetch-sdk.sh ]; then
     REQUIRED_PKGS="$(grep -oE '(ndk|cmake|platforms|build-tools);[A-Za-z0-9._-]+' ./fetch-sdk.sh | sort -u || true)"
     if [ -n "${REQUIRED_PKGS}" ]; then
       echo "==> Installing TDLib-required SDK packages into ${SDK_ROOT}:"
       echo "${REQUIRED_PKGS}"
+      run_with_yes "${SDK_MGR}" --sdk_root="${SDK_ROOT}" --licenses >/dev/null || true
       # shellcheck disable=SC2086
-      yes | "${SDK_MGR}" --sdk_root="${SDK_ROOT}" ${REQUIRED_PKGS}
+      run_with_yes "${SDK_MGR}" --sdk_root="${SDK_ROOT}" ${REQUIRED_PKGS}
       ln -sfn "${SDK_ROOT}" SDK
-      USED_EXTERNAL_SDK=1
+      if ./build-openssl.sh "${SDK_ROOT}" && ./build-tdlib.sh "${SDK_ROOT}"; then
+        BUILT_WITH_SYSTEM_SDK=1
+      else
+        echo "==> System SDK build did not complete; falling back to TDLib's ./fetch-sdk.sh..."
+        rm -f SDK
+      fi
     fi
   fi
 
-  if [ "${USED_EXTERNAL_SDK}" = "1" ]; then
-    ./build-openssl.sh "${SDK_ROOT}"
-    ./build-tdlib.sh "${SDK_ROOT}"
-  else
+  if [ "${BUILT_WITH_SYSTEM_SDK}" != "1" ]; then
     echo "==> Running TDLib ./fetch-sdk.sh..."
-    yes | ./fetch-sdk.sh
+    run_with_yes ./fetch-sdk.sh
     ./build-openssl.sh
     ./build-tdlib.sh
   fi
