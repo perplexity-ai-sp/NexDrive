@@ -15,21 +15,35 @@ TDLIB_ABIS="${TDLIB_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
 run_with_yes() {
   (
     set +o pipefail
-    yes 2>/dev/null || true
-    "$@"
+    yes 2>/dev/null | "$@"
   )
+}
+
+copy_file_safe() {
+  local src="$1"
+  local dest="$2"
+  local src_real dest_real
+  src_real="$(realpath "$src")"
+  if [ -e "$dest" ]; then
+    dest_real="$(realpath "$dest")"
+  else
+    dest_real=""
+  fi
+  if [ "$src_real" != "$dest_real" ]; then
+    mkdir -p "$(dirname "$dest")"
+    cp -vf "$src" "$dest"
+  fi
 }
 
 echo "==> NexDrive TDLib Android Setup"
 echo "    Workspace: ${ROOT_DIR}"
 
-if ! command -v cmake >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
-  echo "ERROR: 'git' and 'cmake' are required to build TDLib from source."
-  exit 1
-fi
-
 mkdir -p "${WORK_DIR}"
 if [ ! -d "${WORK_DIR}/td" ]; then
+  if ! command -v git >/dev/null 2>&1; then
+    echo "ERROR: 'git' is required to clone TDLib."
+    exit 1
+  fi
   echo "==> Cloning official TDLib repository..."
   git clone --depth 1 https://github.com/tdlib/td.git "${WORK_DIR}/td"
 fi
@@ -37,6 +51,10 @@ fi
 TD_ANDROID_BUILD="${WORK_DIR}/td/example/android"
 
 if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
+  if ! command -v cmake >/dev/null 2>&1; then
+    echo "ERROR: 'cmake' is required when AUTO_BUILD_TDLIB=1."
+    exit 1
+  fi
   echo "==> Preparing TDLib SDK/NDK & building OpenSSL + TDLib..."
   pushd "${TD_ANDROID_BUILD}" >/dev/null
 
@@ -61,51 +79,79 @@ if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
   popd >/dev/null
 fi
 
-echo "==> Copying compiled libtdjni.so and Java bindings..."
+echo "==> Installing compiled libtdjni.so binaries..."
 mkdir -p "${JNILIBS_DIR}"
 
-# Find and copy libtdjni.so safely avoiding any self-copy or directory errors
-while IFS= read -r so_file; do
-  if [ -f "$so_file" ]; then
-    for abi in ${TDLIB_ABIS}; do
-      # Match ABI in path (e.g. /arm64-v8a/, -arm64-v8a-, etc.)
-      if [[ "$so_file" == *"/$abi/"* ]] || [[ "$so_file" == *"-${abi}-"* ]] || [[ "$so_file" == *"/$abi"* ]]; then
-        DEST_DIR="${JNILIBS_DIR}/${abi}"
-        mkdir -p "${DEST_DIR}"
-        DEST_FILE="${DEST_DIR}/libtdjni.so"
-        
-        # Resolve real paths to avoid 'same file' copy error
-        SRC_REAL="$(realpath "$so_file")"
-        if [ -f "$DEST_FILE" ]; then
-          DEST_REAL="$(realpath "$DEST_FILE")"
-        else
-          DEST_REAL=""
-        fi
+for abi in ${TDLIB_ABIS}; do
+  dest_so="${JNILIBS_DIR}/${abi}/libtdjni.so"
+  copied=0
 
-        if [ "$SRC_REAL" != "$DEST_REAL" ]; then
-          cp -v "$so_file" "$DEST_FILE"
-        fi
-        break
+  # Prefer TDLib's stripped official Android output paths first
+  for candidate in \
+    "${TD_ANDROID_BUILD}/tdlib/libs/${abi}/libtdjni.so" \
+    "${TD_ANDROID_BUILD}/tdlib/src/main/libs/${abi}/libtdjni.so"; do
+    if [ -f "$candidate" ]; then
+      copy_file_safe "$candidate" "$dest_so"
+      copied=1
+      break
+    fi
+  done
+
+  # Fallback search inside WORK_DIR if not found in standard output path
+  if [ "$copied" = "0" ]; then
+    fallback_so="$(find "${WORK_DIR}" -type f -name "libtdjni.so" \( -path "*/${abi}/*" -o -path "*-${abi}-*" \) | head -n 1 || true)"
+    if [ -n "$fallback_so" ] && [ -f "$fallback_so" ]; then
+      copy_file_safe "$fallback_so" "$dest_so"
+      copied=1
+    fi
+  fi
+
+  if [ "$copied" = "0" ]; then
+    echo "WARNING: libtdjni.so not found for ABI ${abi}"
+  fi
+done
+
+echo "==> Installing org.drinkless.tdlib Java bindings..."
+JAVA_PKG_DEST="${JAVA_DEST_DIR}/org/drinkless/tdlib"
+mkdir -p "${JAVA_PKG_DEST}"
+
+# Copy .java files from all TDLib Java output/template directories so both Client.java and TdApi.java are captured
+java_dirs_checked=0
+for java_dir in \
+  "${WORK_DIR}/td/example/java/org/drinkless/tdlib" \
+  "${TD_ANDROID_BUILD}/org/drinkless/tdlib" \
+  "${TD_ANDROID_BUILD}/tdlib/src/main/java/org/drinkless/tdlib"; do
+  if [ -d "$java_dir" ]; then
+    for java_file in "$java_dir"/*.java; do
+      if [ -f "$java_file" ]; then
+        copy_file_safe "$java_file" "${JAVA_PKG_DEST}/$(basename "$java_file")"
+        java_dirs_checked=1
       fi
     done
   fi
-done < <(find "${WORK_DIR}" -name "libtdjni.so" -type f)
+done
 
-JAVA_SRC_DIR=""
-while IFS= read -r dir; do
-  if [ -d "$dir/org/drinkless/tdlib" ]; then
-    JAVA_SRC_DIR="$dir"
-    break
+# Fallback search across WORK_DIR for any generated org/drinkless/tdlib/*.java
+while IFS= read -r java_file; do
+  if [ -f "$java_file" ]; then
+    copy_file_safe "$java_file" "${JAVA_PKG_DEST}/$(basename "$java_file")"
+    java_dirs_checked=1
   fi
-done < <(find "${WORK_DIR}" -type d -name "org" 2>/dev/null | xargs -n1 dirname 2>/dev/null || true)
+done < <(find "${WORK_DIR}" -type f -path "*/org/drinkless/tdlib/*.java" 2>/dev/null || true)
 
-if [ -n "${JAVA_SRC_DIR}" ] && [ -d "${JAVA_SRC_DIR}/org/drinkless/tdlib" ]; then
-  mkdir -p "${JAVA_DEST_DIR}/org/drinkless/tdlib"
-  cp -rv "${JAVA_SRC_DIR}/org/drinkless/tdlib/." "${JAVA_DEST_DIR}/org/drinkless/tdlib/"
-  echo "==> Installed org.drinkless.tdlib Java bindings into :telegram:tdlib"
-else
-  echo "WARNING: org.drinkless.tdlib Java bindings directory not found automatically."
+if [ ! -f "${JNILIBS_DIR}/arm64-v8a/libtdjni.so" ]; then
+  echo "ERROR: Missing arm64-v8a libtdjni.so after setup."
+  find "${WORK_DIR}" -name "libtdjni.so" -type f || true
+  exit 1
 fi
+
+if [ ! -f "${JAVA_PKG_DEST}/Client.java" ] || [ ! -f "${JAVA_PKG_DEST}/TdApi.java" ]; then
+  echo "ERROR: Missing org.drinkless.tdlib Client.java or TdApi.java in ${JAVA_PKG_DEST}."
+  find "${WORK_DIR}" -name "*.java" -path "*tdlib*" || true
+  exit 1
+fi
+
+echo "==> Installed TDLib JNI binaries and org.drinkless.tdlib Java bindings successfully."
 
 if [ "${CLEAN_TDLIB_WORKDIR}" = "1" ] && [ -d "${WORK_DIR}" ]; then
   rm -rf "${WORK_DIR}"
