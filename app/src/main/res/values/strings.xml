@@ -347,4 +347,14 @@
     <string name="vault_encrypted_ok">Encrypted to %1$s</string>
     <string name="vault_decrypted_ok">Decrypted to %1$s</string>
     <string name="vault_files_list_title">Local Files &amp; Vault (.nxenc)</string>
+
+    <!-- Connect Telegram Phone & Country Picker -->
+    <string name="cloud_connect_screen_title">Connect Telegram</string>
+    <string name="cloud_connect_screen_subtitle">Sign in to your own Telegram account. NexDrive Cloud uses your Saved Messages as private cloud storage — your files stay in your account.</string>
+    <string name="cloud_phone_field_label">Phone number</string>
+    <string name="cloud_phone_helper">Type your number the normal way — no need to add %1$s. Telegram will send you a login code.</string>
+    <string name="cloud_send_code_btn">Send code</string>
+    <string name="cloud_select_country">Select Country</string>
+    <string name="cloud_search_country">Search country or code…</string>
+    <string name="cloud_code_sent_hint">Enter the login code Telegram sent to your account.</string>
 </resources>

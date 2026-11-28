@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      build_tdlib:
+        description: "Compile & bundle official Telegram TDLib (libtdjni.so) into the APK (~30 min first run, then cached)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,16 +40,51 @@ jobs:
           yes | "$SDK_MGR" --licenses > /dev/null || true
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "SDK_MGR=$SDK_MGR" >> "$GITHUB_ENV"
+
+      - name: Restore cached TDLib native binaries & Java bindings
+        id: tdlib_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs
+            telegram/tdlib/src/main/java/org/drinkless/tdlib
+          key: tdlib-android-prebuilt-v1-${{ runner.os }}
+
+      - name: Build official Telegram TDLib (when requested and not cached)
+        if: ${{ inputs.build_tdlib == true && steps.tdlib_cache.outputs.cache-hit != 'true' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gperf php-cli cmake ninja-build
+          NDK_VERSION="27.0.12077973"
+          "$SDK_MGR" "ndk;$NDK_VERSION"
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          AUTO_BUILD_TDLIB=1 bash scripts/setup_tdlib_android.sh
+          test -f telegram/tdlib/src/main/java/org/drinkless/tdlib/Client.java
+          test -f app/src/main/jniLibs/arm64-v8a/libtdjni.so
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.3.1
 
-      - name: Ensure .env exists from template
+      - name: Configure .env (with optional GitHub Secrets for Telegram API)
+        env:
+          SECRET_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          SECRET_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           if [ ! -f .env ]; then
             cp .env.example .env
+          fi
+          if [ -n "$SECRET_TG_API_ID" ] && [ -n "$SECRET_TG_API_HASH" ]; then
+            cat > .env <<EOF
+          TELEGRAM_API_ID=${SECRET_TG_API_ID}
+          TELEGRAM_API_HASH=${SECRET_TG_API_HASH}
+          EOF
+            echo "Injected TELEGRAM_API_ID and TELEGRAM_API_HASH from GitHub Secrets."
+          else
+            echo "GitHub Secrets TELEGRAM_API_ID/TELEGRAM_API_HASH not set; app will prompt user in UI if needed."
           fi
 
       - name: Generate ephemeral debug keystore

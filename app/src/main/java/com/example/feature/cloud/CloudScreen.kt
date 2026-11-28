@@ -2,7 +2,6 @@ package com.example.feature.cloud
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,44 +18,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,18 +52,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.common.ByteFormatter
 import com.example.core.designsystem.NexDriveCard
-import com.example.core.designsystem.NexDriveLoadingState
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.core.designsystem.NexDriveTopHeader
 import com.example.domain.CloudFolderNode
@@ -88,10 +68,7 @@ import com.example.domain.FileCategory
 import com.example.domain.SortField
 import com.example.domain.TransferDirection
 import com.example.domain.TransferStatus
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdConnectionState
-import com.nexdrive.telegram.tdlib.TdCredentialSource
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -107,9 +84,6 @@ fun CloudScreen(
 
   var apiIdInput by rememberSaveable { mutableStateOf("") }
   var apiHashInput by rememberSaveable { mutableStateOf("") }
-  var phoneInput by rememberSaveable { mutableStateOf("") }
-  var codeInput by rememberSaveable { mutableStateOf("") }
-  var passwordInput by rememberSaveable { mutableStateOf("") }
 
   var showCreateFolderDialog by remember { mutableStateOf(false) }
   var folderToRename by remember { mutableStateOf<CloudFolderNode?>(null) }
@@ -225,239 +199,31 @@ fun CloudScreen(
       }
 
       CloudViewStage.AUTH_FLOW -> {
-        if (state.authState !is TdAuthorizationState.Ready) {
-          item {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              TextButton(onClick = viewModel::backToOnboarding) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.cloud_back_to_intro))
-              }
-              Row {
-                TextButton(onClick = { showTdLibGuide = true }) {
-                  Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("TDLib")
-                }
-                TextButton(onClick = viewModel::openApiConfig) {
-                  Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("API")
-                }
-              }
-            }
-          }
-        }
-
         item {
-          Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when (val auth = state.authState) {
-              TdAuthorizationState.CheckingNativeLibrary -> NexDriveLoadingState()
-
-              is TdAuthorizationState.MissingNativeBinary -> {
-                NexDriveStateCard(
-                  icon = Icons.Outlined.CloudOff,
-                  title = stringResource(R.string.cloud_native_missing_title),
-                  description =
-                    "${stringResource(R.string.cloud_native_missing_desc)}\n\n" +
-                      stringResource(
-                        R.string.cloud_native_abis,
-                        auth.supportedAbis.joinToString(", ").ifBlank { "arm64-v8a, armeabi-v7a" },
-                      ),
-                  actionLabel = stringResource(R.string.cloud_tdlib_guide_btn),
-                  onAction = { showTdLibGuide = true },
-                )
-              }
-
-              TdAuthorizationState.WaitingCredentials -> {
-                NexDriveStateCard(
-                  icon = Icons.Outlined.Key,
-                  title = stringResource(R.string.cloud_creds_title),
-                  description = stringResource(R.string.cloud_creds_desc),
-                  actionLabel = stringResource(R.string.cloud_configure_api_btn),
-                  onAction = viewModel::openApiConfig,
-                )
-              }
-
-              is TdAuthorizationState.WaitingPhoneNumber -> {
-                NexDriveCard(modifier = Modifier.fillMaxWidth()) {
-                  Text(text = stringResource(R.string.cloud_auth_phone_title), style = MaterialTheme.typography.titleLarge)
-                  Spacer(modifier = Modifier.height(10.dp))
-                  OutlinedTextField(
-                    value = phoneInput,
-                    onValueChange = { phoneInput = it },
-                    label = { Text(stringResource(R.string.cloud_phone_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("cloud_phone_input"),
-                  )
-                  Spacer(modifier = Modifier.height(12.dp))
-                  Button(
-                    onClick = { viewModel.submitPhone(phoneInput) },
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_send_code_button"),
-                  ) {
-                    Text(stringResource(R.string.cloud_send_code))
-                  }
-                }
-              }
-
-              is TdAuthorizationState.WaitingCode -> {
-                NexDriveCard(modifier = Modifier.fillMaxWidth()) {
-                  Text(text = auth.phoneNumberMasked, style = MaterialTheme.typography.titleMedium)
-                  Spacer(modifier = Modifier.height(8.dp))
-                  OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = { codeInput = it },
-                    label = { Text(stringResource(R.string.cloud_code_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("cloud_code_input"),
-                  )
-                  Spacer(modifier = Modifier.height(12.dp))
-                  Button(
-                    onClick = { viewModel.submitCode(codeInput) },
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                  ) {
-                    Text(stringResource(R.string.cloud_verify_code))
-                  }
-                }
-              }
-
-              is TdAuthorizationState.WaitingPassword -> {
-                NexDriveCard(modifier = Modifier.fillMaxWidth()) {
-                  OutlinedTextField(
-                    value = passwordInput,
-                    onValueChange = { passwordInput = it },
-                    label = { Text(stringResource(R.string.cloud_password_label)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("cloud_password_input"),
-                  )
-                  Spacer(modifier = Modifier.height(12.dp))
-                  Button(
-                    onClick = { viewModel.submitPassword(passwordInput) },
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-                  ) {
-                    Text(stringResource(R.string.cloud_verify_password))
-                  }
-                }
-              }
-
-              is TdAuthorizationState.Ready -> {
-                NexDriveCard(modifier = Modifier.fillMaxWidth()) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                      Icon(Icons.Outlined.VerifiedUser, contentDescription = null)
-                      Spacer(modifier = Modifier.width(10.dp))
-                      Column {
-                        Text(text = auth.displayName, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                          text = auth.phoneMasked,
-                          style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                      }
-                    }
-                    OutlinedButton(onClick = viewModel::logout, modifier = Modifier.minimumInteractiveComponentSize()) {
-                      Text(stringResource(R.string.cloud_logout))
-                    }
-                  }
-                }
-              }
-
-              is TdAuthorizationState.Error -> {
-                NexDriveStateCard(
-                  icon = Icons.Outlined.CloudOff,
-                  title = stringResource(R.string.cloud_status_disconnected),
-                  description = auth.message,
-                )
-              }
-
-              TdAuthorizationState.LoggingOut,
-              TdAuthorizationState.Closed -> NexDriveLoadingState()
-            }
-          }
+          TelegramConnectAuthSection(
+            authState = state.authState,
+            onBackToOnboarding = viewModel::backToOnboarding,
+            onOpenApiConfig = viewModel::openApiConfig,
+            onOpenTdLibGuide = { showTdLibGuide = true },
+            onSubmitPhone = viewModel::submitPhone,
+            onSubmitCode = viewModel::submitCode,
+            onSubmitPassword = viewModel::submitPassword,
+            onLogout = viewModel::logout,
+          )
         }
       }
 
       CloudViewStage.API_CONFIG -> {
         item {
-          Row(modifier = Modifier.padding(horizontal = 12.dp)) {
-            TextButton(onClick = viewModel::backToOnboarding) {
-              Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(stringResource(R.string.cloud_back_to_intro))
-            }
-          }
-        }
-        item {
-          NexDriveCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Outlined.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-              Spacer(modifier = Modifier.width(10.dp))
-              Text(text = stringResource(R.string.cloud_creds_title), style = MaterialTheme.typography.titleLarge)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = stringResource(R.string.cloud_creds_desc),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            val sourceLabelRes =
-              when (state.credentialSource) {
-                TdCredentialSource.USER_INPUT -> R.string.cloud_cred_source_user
-                TdCredentialSource.BUILD_CONFIG_FALLBACK -> R.string.cloud_cred_source_buildconfig
-                TdCredentialSource.NONE -> R.string.cloud_cred_source_none
-              }
-            Text(
-              text = stringResource(sourceLabelRes),
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.secondary,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-              value = apiIdInput,
-              onValueChange = { apiIdInput = it.filter { ch -> ch.isDigit() } },
-              label = { Text(stringResource(R.string.cloud_api_id_label)) },
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth().testTag("cloud_api_id_input"),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-              value = apiHashInput,
-              onValueChange = { apiHashInput = it },
-              label = { Text(stringResource(R.string.cloud_api_hash_label)) },
-              visualTransformation = PasswordVisualTransformation(),
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth().testTag("cloud_api_hash_input"),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-              onClick = { viewModel.saveCredentials(apiIdInput, apiHashInput) },
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_save_creds_button"),
-            ) {
-              Text(stringResource(R.string.cloud_save_creds))
-            }
-          }
+          TelegramApiConfigSection(
+            credentialSource = state.credentialSource,
+            apiIdInput = apiIdInput,
+            apiHashInput = apiHashInput,
+            onApiIdChange = { apiIdInput = it },
+            onApiHashChange = { apiHashInput = it },
+            onBack = viewModel::backToOnboarding,
+            onSaveCredentials = { viewModel.saveCredentials(apiIdInput, apiHashInput) },
+          )
         }
       }
     }
@@ -851,127 +617,6 @@ private fun CloudBreadcrumbsAndFilters(
           label = { Text(stringResource(R.string.files_sort_date)) },
         )
       }
-    }
-  }
-}
-
-@Composable
-private fun TelegramOnboardingView(
-  credentialSource: TdCredentialSource,
-  onConnectClick: () -> Unit,
-  onConfigureApiClick: () -> Unit,
-  onOpenGuideClick: () -> Unit,
-) {
-  Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-    verticalArrangement = Arrangement.spacedBy(20.dp),
-  ) {
-    Box(
-      modifier = Modifier.size(62.dp).clip(CircleShape).background(Color(0xFF3B82F6)),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.Send,
-        contentDescription = null,
-        tint = Color.White,
-        modifier = Modifier.size(28.dp),
-      )
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(
-        text = stringResource(R.string.cloud_hero_title),
-        style = MaterialTheme.typography.displaySmall,
-        color = MaterialTheme.colorScheme.onBackground,
-      )
-      Text(
-        text = stringResource(R.string.cloud_hero_subtitle),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      CloudPerkRow(
-        icon = Icons.Outlined.Lock,
-        title = stringResource(R.string.cloud_perk_private_title),
-        description = stringResource(R.string.cloud_perk_private_desc),
-      )
-      CloudPerkRow(
-        icon = Icons.Outlined.Devices,
-        title = stringResource(R.string.cloud_perk_everywhere_title),
-        description = stringResource(R.string.cloud_perk_everywhere_desc),
-      )
-      CloudPerkRow(
-        icon = Icons.Outlined.CloudQueue,
-        title = stringResource(R.string.cloud_perk_storage_title),
-        description = stringResource(R.string.cloud_perk_storage_desc),
-      )
-    }
-
-    Spacer(modifier = Modifier.height(6.dp))
-
-    Button(
-      onClick = onConnectClick,
-      shape = RoundedCornerShape(99.dp),
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(54.dp)
-          .minimumInteractiveComponentSize()
-          .testTag("connect_telegram_button"),
-    ) {
-      Icon(imageVector = Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(modifier = Modifier.width(10.dp))
-      Text(text = stringResource(R.string.cloud_connect_cta), style = MaterialTheme.typography.titleMedium)
-    }
-
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      TextButton(onClick = onConfigureApiClick, modifier = Modifier.testTag("open_api_config_button")) {
-        Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        val suffix = if (credentialSource == TdCredentialSource.NONE) "" else " (${credentialSource.name})"
-        Text(text = stringResource(R.string.cloud_configure_api_btn) + suffix)
-      }
-      TextButton(onClick = onOpenGuideClick, modifier = Modifier.testTag("open_tdlib_guide_button")) {
-        Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = stringResource(R.string.cloud_tdlib_guide_btn))
-      }
-    }
-  }
-}
-
-@Composable
-private fun CloudPerkRow(
-  icon: ImageVector,
-  title: String,
-  description: String,
-) {
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    Surface(
-      shape = CircleShape,
-      color = MaterialTheme.colorScheme.surface,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-      modifier = Modifier.size(44.dp),
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.size(20.dp),
-        )
-      }
-    }
-    Spacer(modifier = Modifier.width(14.dp))
-    Column {
-      Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-      Text(text = description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

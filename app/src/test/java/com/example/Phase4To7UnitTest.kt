@@ -9,6 +9,7 @@ import com.example.domain.FileSource
 import com.example.domain.TransferDirection
 import com.example.domain.TransferStatus
 import com.example.domain.TransferTaskItem
+import com.example.feature.cloud.CountryCodeCatalog
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -150,5 +151,27 @@ class Phase4To7UnitTest {
     } finally {
       tempDir.deleteRecursively()
     }
+  }
+
+  @Test
+  fun countryCodeCatalogSupportsWorldwideSearchAndE164Formatting() {
+    assertTrue(CountryCodeCatalog.allCountries.size >= 190)
+
+    val bdMatches = CountryCodeCatalog.filterCountries("Bangladesh")
+    assertTrue(bdMatches.any { it.isoCode == "BD" && it.dialCode == "+880" })
+
+    val plusOneMatches = CountryCodeCatalog.filterCountries("+1")
+    assertTrue(plusOneMatches.any { it.isoCode == "US" })
+    assertTrue(plusOneMatches.any { it.isoCode == "CA" })
+
+    val bd = CountryCodeCatalog.allCountries.first { it.isoCode == "BD" }
+    val us = CountryCodeCatalog.allCountries.first { it.isoCode == "US" }
+    val jp = CountryCodeCatalog.allCountries.first { it.isoCode == "JP" }
+
+    assertEquals("+8801712345678", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "01712 345678"))
+    assertEquals("+8801712345678", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "8801712345678"))
+    assertEquals("+12025550143", CountryCodeCatalog.formatInternationalPhoneNumber(us, "(202) 555-0143"))
+    assertEquals("+819012345678", CountryCodeCatalog.formatInternationalPhoneNumber(jp, "090 1234 5678"))
+    assertEquals("+447700900123", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "+447700900123"))
   }
 }

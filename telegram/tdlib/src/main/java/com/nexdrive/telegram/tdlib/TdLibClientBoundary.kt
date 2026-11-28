@@ -113,41 +113,42 @@ class DefaultTdLibClientBoundary(
     }
 
     val creds = activeCredentials!!
+    val paramsConfig =
+      TdLibParametersConfig(
+        databaseDirectory = File(sessionRootDir, "tdlib_db").absolutePath,
+        filesDirectory = File(sessionRootDir, "tdlib_files").absolutePath,
+        apiId = creds.apiId,
+        apiHash = creds.apiHash,
+        deviceModel = Build.MODEL ?: "Android",
+        systemVersion = Build.VERSION.RELEASE ?: "14",
+      )
+
+    var started = false
     if (nativeStatus.hasJavaBindings) {
-      val started =
+      jniDispatcher.setPendingParameters(paramsConfig, creds.source)
+      started =
         jniDispatcher.startClient(
           onAuthStateChanged = { _authorizationState.value = it },
           onConnectionStateChanged = { _connectionState.value = it },
           onError = { err -> _authorizationState.value = TdAuthorizationState.Error(err) },
         )
-      if (started) {
-        jniDispatcher.sendSetTdlibParameters(
-          TdLibParametersConfig(
-            databaseDirectory = File(sessionRootDir, "tdlib_db").absolutePath,
-            filesDirectory = File(sessionRootDir, "tdlib_files").absolutePath,
-            apiId = creds.apiId,
-            apiHash = creds.apiHash,
-            deviceModel = Build.MODEL ?: "Android",
-            systemVersion = Build.VERSION.RELEASE ?: "14",
-          ),
-          onFailure = { err -> _authorizationState.value = TdAuthorizationState.Error(err) },
-        )
-      }
     }
 
     _connectionState.value = TdConnectionState.CONNECTING
-    _authorizationState.value =
-      TdAuthorizationState.WaitingPhoneNumber(
-        credentialSource = creds.source,
-        apiIdMasked = creds.maskedApiId(),
-      )
+    if (!started) {
+      _authorizationState.value =
+        TdAuthorizationState.WaitingPhoneNumber(
+          credentialSource = creds.source,
+          apiIdMasked = creds.maskedApiId(),
+        )
+    }
     updateDiagnostics(
       nativeStatus = nativeStatus,
       credentialSource = creds.source,
       sessionPath = sessionRootDir.absolutePath,
       hasSessionDb = hasSessionDb,
       connection = TdConnectionState.CONNECTING,
-      summary = "TDLib native ready (${creds.source.name}, sessionRecovery=$hasSessionDb)",
+      summary = "TDLib native ready (${creds.source.name}, sessionRecovery=$hasSessionDb, started=$started)",
     )
   }
 
@@ -288,11 +289,14 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = !nativeStatus.isLoaded,
       )
     }
-    return TdOperationResult.Failure(
-      code = 501,
-      message = "Live SendMessage document upload requires full TdApi.SendMessage binding",
-      requiresNativeLibrary = !nativeStatus.hasJavaBindings,
-    )
+    if (!nativeStatus.hasJavaBindings || !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(
+        code = 501,
+        message = "Live SendMessage document upload requires org.drinkless.tdlib bindings",
+        requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+      )
+    }
+    return jniDispatcher.uploadDocument(request)
   }
 
   override suspend fun dispatchDownload(request: TdDownloadRequest): TdOperationResult<String> {
@@ -304,11 +308,14 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = !nativeStatus.isLoaded,
       )
     }
-    return TdOperationResult.Failure(
-      code = 501,
-      message = "Live DownloadFile stream requires full TdApi.DownloadFile binding",
-      requiresNativeLibrary = !nativeStatus.hasJavaBindings,
-    )
+    if (!nativeStatus.hasJavaBindings || !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(
+        code = 501,
+        message = "Live DownloadFile stream requires org.drinkless.tdlib bindings",
+        requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+      )
+    }
+    return jniDispatcher.downloadFile(request)
   }
 
   override suspend fun logout(): TdOperationResult<Unit> {

@@ -347,4 +347,14 @@
     <string name="vault_encrypted_ok">%1$s হিসেবে এনক্রিপ্ট হয়েছে</string>
     <string name="vault_decrypted_ok">%1$s হিসেবে ডিক্রিপ্ট হয়েছে</string>
     <string name="vault_files_list_title">লোকাল ফাইল ও ভল্ট (.nxenc)</string>
+
+    <!-- Connect Telegram Phone & Country Picker -->
+    <string name="cloud_connect_screen_title">টেলিগ্রাম যুক্ত করুন</string>
+    <string name="cloud_connect_screen_subtitle">আপনার নিজের টেলিগ্রাম অ্যাকাউন্টে সাইন-ইন করুন। NexDrive Cloud আপনার Saved Messages-কে প্রাইভেট ক্লাউড স্টোরেজ হিসেবে ব্যবহার করে — ফাইল আপনার অ্যাকাউন্টেই থাকে।</string>
+    <string name="cloud_phone_field_label">ফোন নম্বর</string>
+    <string name="cloud_phone_helper">স্বাভাবিকভাবে আপনার নম্বর লিখুন — আলাদা করে %1$s যোগ করার দরকার নেই। টেলিগ্রাম আপনাকে একটি লগইন কোড পাঠাবে।</string>
+    <string name="cloud_send_code_btn">কোড পাঠান</string>
+    <string name="cloud_select_country">দেশ নির্বাচন করুন</string>
+    <string name="cloud_search_country">দেশ বা কোড খুঁজুন…</string>
+    <string name="cloud_code_sent_hint">আপনার টেলিগ্রাম অ্যাপে পাঠানো লগইন কোডটি লিখুন।</string>
 </resources>
