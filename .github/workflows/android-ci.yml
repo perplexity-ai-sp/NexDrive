@@ -55,12 +55,8 @@ jobs:
         if: ${{ inputs.build_tdlib == true && steps.tdlib_cache.outputs.cache-hit != 'true' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y gperf php-cli cmake ninja-build
-          NDK_VERSION="27.0.12077973"
-          "$SDK_MGR" "ndk;$NDK_VERSION"
-          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
-          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          AUTO_BUILD_TDLIB=1 bash scripts/setup_tdlib_android.sh
+          sudo apt-get install -y gperf php-cli cmake ninja-build curl wget unzip perl
+          AUTO_BUILD_TDLIB=1 CLEAN_TDLIB_WORKDIR=1 bash scripts/setup_tdlib_android.sh
           test -f telegram/tdlib/src/main/java/org/drinkless/tdlib/Client.java
           test -f app/src/main/jniLibs/arm64-v8a/libtdjni.so
 
