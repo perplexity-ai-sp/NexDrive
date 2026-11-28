@@ -60,29 +60,42 @@ if [ "${AUTO_BUILD_TDLIB}" = "1" ]; then
   popd >/dev/null
 fi
 
-echo "==> Searching for compiled libtdjni.so and Java bindings..."
-COPIED_SO=0
+echo "==> Copying compiled libtdjni.so and Java bindings..."
+mkdir -p "${JNILIBS_DIR}"
 
-# Recursively find all libtdjni.so under WORK_DIR and copy them to app/src/main/jniLibs/<abi>
+# Copy from official tdlib/libs output directories if present
+if [ -d "${TD_ANDROID_BUILD}/tdlib/libs" ]; then
+  for abi in ${TDLIB_ABIS}; do
+    if [ -f "${TD_ANDROID_BUILD}/tdlib/libs/${abi}/libtdjni.so" ]; then
+      mkdir -p "${JNILIBS_DIR}/${abi}"
+      cp -v "${TD_ANDROID_BUILD}/tdlib/libs/${abi}/libtdjni.so" "${JNILIBS_DIR}/${abi}/libtdjni.so"
+    fi
+  done
+fi
+
+if [ -d "${TD_ANDROID_BUILD}/tdlib/src/main/libs" ]; then
+  for abi in ${TDLIB_ABIS}; do
+    if [ -f "${TD_ANDROID_BUILD}/tdlib/src/main/libs/${abi}/libtdjni.so" ]; then
+      mkdir -p "${JNILIBS_DIR}/${abi}"
+      cp -v "${TD_ANDROID_BUILD}/tdlib/src/main/libs/${abi}/libtdjni.so" "${JNILIBS_DIR}/${abi}/libtdjni.so"
+    fi
+  done
+fi
+
+# Fallback: find libtdjni.so inside tdlib build directories (avoiding self-copy)
 while IFS= read -r so_file; do
-  if [ -f "$so_file" ]; then
-    # Detect ABI from parent directory name (e.g. arm64-v8a, armeabi-v7a, x86_64)
-    abi_name="$(basename "$(dirname "$so_file")")"
-    mkdir -p "${JNILIBS_DIR}/${abi_name}"
-    cp -v "$so_file" "${JNILIBS_DIR}/${abi_name}/libtdjni.so"
-    COPIED_SO=$((COPIED_SO + 1))
+  if [ -f "$so_file" ] && [[ "$so_file" != *"/app/src/main/jniLibs/"* ]]; then
+    for abi in ${TDLIB_ABIS}; do
+      if [[ "$so_file" == *"/$abi/"* ]] || [[ "$so_file" == *"/$abi"* ]]; then
+        mkdir -p "${JNILIBS_DIR}/${abi}"
+        if [ "$so_file" != "${JNILIBS_DIR}/${abi}/libtdjni.so" ]; then
+          cp -v "$so_file" "${JNILIBS_DIR}/${abi}/libtdjni.so"
+        fi
+        break
+      fi
+    done
   fi
 done < <(find "${WORK_DIR}" -name "libtdjni.so" -type f)
-
-# Also check pre-existing jniLibs if any
-while IFS= read -r so_file; do
-  if [ -f "$so_file" ]; then
-    abi_name="$(basename "$(dirname "$so_file")")"
-    mkdir -p "${JNILIBS_DIR}/${abi_name}"
-    cp -v "$so_file" "${JNILIBS_DIR}/${abi_name}/libtdjni.so"
-    COPIED_SO=$((COPIED_SO + 1))
-  fi
-done < <(find "${ROOT_DIR}" -name "libtdjni.so" -type f ! -path "`${ROOT_DIR}`/app/src/main/jniLibs/*")
 
 JAVA_SRC_DIR=""
 while IFS= read -r dir; do
@@ -95,10 +108,9 @@ done < <(find "${WORK_DIR}" -type d -name "org" | xargs -n1 dirname 2>/dev/null 
 if [ -n "${JAVA_SRC_DIR}" ] && [ -d "${JAVA_SRC_DIR}/org/drinkless/tdlib" ]; then
   mkdir -p "${JAVA_DEST_DIR}/org/drinkless/tdlib"
   cp -rv "${JAVA_SRC_DIR}/org/drinkless/tdlib/." "${JAVA_DEST_DIR}/org/drinkless/tdlib/"
-  echo "==> Installed org.drinkless.tdlib Java bindings into :telegram:tdlib (copied ${COPIED_SO} .so binaries)"
+  echo "==> Installed org.drinkless.tdlib Java bindings into :telegram:tdlib"
 else
   echo "WARNING: org.drinkless.tdlib Java bindings directory not found automatically."
-  # Create stub / fallback if needed or let compiler handle
 fi
 
 if [ "${CLEAN_TDLIB_WORKDIR}" = "1" ] && [ -d "${WORK_DIR}" ]; then
