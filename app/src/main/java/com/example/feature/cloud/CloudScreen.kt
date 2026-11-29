@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.common.ByteFormatter
 import com.example.core.designsystem.AudioPlayerSheet
@@ -100,9 +102,6 @@ import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun CloudScreen(
@@ -256,7 +255,7 @@ fun CloudScreen(
   if (showCloudGallery) {
     CloudGalleryDialog(
       files = state.files,
-      thumbnailResolver = viewModel::getThumbnailFile,
+      thumbnailPaths = state.thumbnailPaths,
       onSelectFile = { file ->
         showCloudGallery = false
         selectedCloudFile = file
@@ -268,7 +267,7 @@ fun CloudScreen(
   selectedCloudFile?.let { file ->
     CloudFileDetailsSheet(
       file = file,
-      thumbnailFile = viewModel.getThumbnailFile(file),
+      thumbnailFile = state.thumbnailPaths[file.id]?.let { File(it) } ?: viewModel.getThumbnailFile(file),
       localDownloadedFile = viewModel.findLocalDownloadedCopy(file),
       onDownload = { viewModel.downloadCloudFile(file, downloadStartedTemplate) },
       onOpenLocal = { viewModel.openDownloadedPreview(file) },
@@ -326,172 +325,175 @@ fun CloudScreen(
     )
   }
 
-  LazyColumn(
-    modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding() + 20.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    item {
-      CloudTelefyHeader(
-        title = stringResource(R.string.cloud_nav_title),
-        subtitle = connectionLabel,
-        isConnected = showDriveContent,
-        viewMode = state.viewMode,
-        showOverflowMenu = showOverflowMenu,
-        onToggleSearch = {
-          showSearchBar = !showSearchBar
-          if (!showSearchBar) viewModel.updateSearchQuery("")
-        },
-        onOpenGallery = { showCloudGallery = true },
-        onOpenSort = { showSortSheet = true },
-        onToggleViewMode = viewModel::toggleViewMode,
-        onToggleOverflow = { showOverflowMenu = !showOverflowMenu },
-        onSyncNow = {
-          showOverflowMenu = false
-          viewModel.triggerSync()
-        },
-        onLinkConversation = {
-          showOverflowMenu = false
-          viewModel.loadAvailableConversations()
-          showConversationPickerSheet = true
-        },
-        onCreateChannel = {
-          showOverflowMenu = false
-          showCreateChannelDialog = true
-        },
-        onOpenSettings = {
-          showOverflowMenu = false
-          onNavigateSettings()
-        },
-        onSignOut = {
-          showOverflowMenu = false
-          showSignOutConfirmDialog = true
-        },
-      )
-    }
+  Column(modifier = Modifier.fillMaxSize()) {
+    CloudTelefyHeader(
+      title = stringResource(R.string.cloud_nav_title),
+      subtitle = connectionLabel,
+      isConnected = showDriveContent,
+      viewMode = state.viewMode,
+      showOverflowMenu = showOverflowMenu,
+      onToggleSearch = {
+        showSearchBar = !showSearchBar
+        if (!showSearchBar) viewModel.updateSearchQuery("")
+      },
+      onOpenGallery = { showCloudGallery = true },
+      onOpenSort = { showSortSheet = true },
+      onToggleViewMode = viewModel::toggleViewMode,
+      onToggleOverflow = { showOverflowMenu = !showOverflowMenu },
+      onSyncNow = {
+        showOverflowMenu = false
+        viewModel.triggerSync()
+      },
+      onLinkConversation = {
+        showOverflowMenu = false
+        viewModel.loadAvailableConversations()
+        showConversationPickerSheet = true
+      },
+      onCreateChannel = {
+        showOverflowMenu = false
+        showCreateChannelDialog = true
+      },
+      onOpenSettings = {
+        showOverflowMenu = false
+        onNavigateSettings()
+      },
+      onSignOut = {
+        showOverflowMenu = false
+        showSignOutConfirmDialog = true
+      },
+    )
 
-    state.feedbackMessage?.let { msg ->
-      val isBannerError = state.isFeedbackError
-      item {
-        Surface(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_feedback_banner"),
-          shape = RoundedCornerShape(16.dp),
-          color = if (isBannerError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(1.dp, if (isBannerError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    LazyColumn(
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding.calculateBottomPadding() + 20.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      state.feedbackMessage?.let { msg ->
+        val isBannerError = state.isFeedbackError
+        item(key = "cloud_feedback_banner", contentType = "banner") {
+          Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_feedback_banner"),
+            shape = RoundedCornerShape(16.dp),
+            color = if (isBannerError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, if (isBannerError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline),
           ) {
-            Text(
-              text = msg,
-              style = MaterialTheme.typography.bodyMedium,
-              color = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = viewModel::clearFeedback) {
-              Icon(
-                Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.cloud_close),
-                tint = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = msg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
               )
+              IconButton(onClick = viewModel::clearFeedback) {
+                Icon(
+                  Icons.Outlined.Close,
+                  contentDescription = stringResource(R.string.cloud_close),
+                  tint = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
             }
           }
         }
       }
-    }
 
-    if (!showDriveContent) {
-      if (state.stage == CloudViewStage.AUTH_FLOW) {
-        item {
-          TelegramConnectAuthSection(
-            authState = state.authState,
-            isSubmitting = state.isSubmittingAuth,
-            onBackToOnboarding = viewModel::backToOnboarding,
-            onSubmitPhone = viewModel::submitPhone,
-            onSubmitEmail = viewModel::submitEmail,
-            onSubmitEmailCode = viewModel::submitEmailCode,
-            onSubmitCode = viewModel::submitCode,
-            onSubmitPassword = viewModel::submitPassword,
-            onRegisterUser = viewModel::registerUser,
-            onReconnect = viewModel::reconnect,
-            onLogout = { showSignOutConfirmDialog = true },
-          )
-        }
-      } else {
-        item {
-          TelegramOnboardingView(
-            onConnectClick = viewModel::startConnectFlow,
-          )
+      if (!showDriveContent) {
+        if (state.stage == CloudViewStage.AUTH_FLOW) {
+          item(key = "cloud_auth_flow", contentType = "auth") {
+            TelegramConnectAuthSection(
+              authState = state.authState,
+              isSubmitting = state.isSubmittingAuth,
+              onBackToOnboarding = viewModel::backToOnboarding,
+              onSubmitPhone = viewModel::submitPhone,
+              onSubmitEmail = viewModel::submitEmail,
+              onSubmitEmailCode = viewModel::submitEmailCode,
+              onSubmitCode = viewModel::submitCode,
+              onSubmitPassword = viewModel::submitPassword,
+              onRegisterUser = viewModel::registerUser,
+              onReconnect = viewModel::reconnect,
+              onLogout = { showSignOutConfirmDialog = true },
+            )
+          }
+        } else {
+          item(key = "cloud_onboarding", contentType = "onboarding") {
+            TelegramOnboardingView(
+              onConnectClick = viewModel::startConnectFlow,
+            )
+          }
         }
       }
-    }
 
-    if (showDriveContent) {
-      if (showSearchBar) {
-        item {
-          OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = viewModel::updateSearchQuery,
-            placeholder = { Text(stringResource(R.string.cloud_search_hint)) },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-              if (state.searchQuery.isNotEmpty()) {
-                IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                  Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.search_clear))
+      if (showDriveContent) {
+        if (showSearchBar) {
+          item(key = "cloud_search_bar", contentType = "search_bar") {
+            OutlinedTextField(
+              value = state.searchQuery,
+              onValueChange = viewModel::updateSearchQuery,
+              placeholder = { Text(stringResource(R.string.cloud_search_hint)) },
+              leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+              trailingIcon = {
+                if (state.searchQuery.isNotEmpty()) {
+                  IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.search_clear))
+                  }
                 }
-              }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_search_input"),
+              },
+              singleLine = true,
+              shape = RoundedCornerShape(18.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_search_input"),
+            )
+          }
+        }
+
+        // Primary Telefy CTA Bar: Black Upload Pill + White New Folder Pill
+        item(key = "cloud_primary_actions", contentType = "actions") {
+          CloudPrimaryActionsRow(
+            isUploading = state.isUploading,
+            onUploadClick = { showUploadSheet = true },
+            onNewFolderClick = { showCreateFolderDialog = true },
           )
         }
-      }
 
-      // Primary Telefy CTA Bar: Black Upload Pill + White New Folder Pill + Quick Photos/Files fallback
-      item {
-        CloudPrimaryActionsRow(
-          isUploading = state.isUploading,
-          onUploadClick = { showUploadSheet = true },
-          onNewFolderClick = { showCreateFolderDialog = true },
-        )
-      }
+        // Active Destination Pill + Sync Trigger
+        item(key = "cloud_dest_strip", contentType = "dest_strip") {
+          CloudDestinationStrip(
+            activeDrive = state.activeDrive,
+            activeConversationTitle = activeConversationTitle,
+            syncStatus = state.syncInfo?.status ?: CloudSyncStatus.IDLE,
+            lastSyncMillis = state.syncInfo?.lastSyncMillis ?: 0L,
+            onLinkConversation = {
+              viewModel.loadAvailableConversations()
+              showConversationPickerSheet = true
+            },
+            onTriggerSync = viewModel::triggerSync,
+          )
+        }
 
-      // Active Destination Pill + Sync Trigger
-      item {
-        CloudDestinationStrip(
-          activeDrive = state.activeDrive,
-          activeConversationTitle = activeConversationTitle,
-          syncStatus = state.syncInfo?.status ?: CloudSyncStatus.IDLE,
-          lastSyncMillis = state.syncInfo?.lastSyncMillis ?: 0L,
-          onLinkConversation = {
-            viewModel.loadAvailableConversations()
-            showConversationPickerSheet = true
-          },
-          onTriggerSync = viewModel::triggerSync,
-        )
-      }
+        // Breadcrumbs + Category Pills
+        item(key = "cloud_pills", contentType = "pills") {
+          CloudBreadcrumbsAndCategoryPills(
+            breadcrumbs = state.breadcrumbs,
+            categoryFilter = state.categoryFilter,
+            onSelectFolder = viewModel::openFolder,
+            onSelectCategory = viewModel::setCategoryFilter,
+          )
+        }
 
-      // Breadcrumbs + Category Pills
-      item {
-        CloudBreadcrumbsAndCategoryPills(
-          breadcrumbs = state.breadcrumbs,
-          categoryFilter = state.categoryFilter,
-          onSelectFolder = viewModel::openFolder,
-          onSelectCategory = viewModel::setCategoryFilter,
-        )
-      }
-
-      // Folders List
-      if (state.folders.isNotEmpty()) {
-        items(state.folders, key = { it.id }) { folder ->
-          Surface(
-            modifier =
-              Modifier.fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(18.dp))
+        // Folders List
+        if (state.folders.isNotEmpty()) {
+          items(
+            items = state.folders,
+            key = { it.id },
+            contentType = { "cloud_folder" },
+          ) { folder ->
+            Surface(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = 20.dp)
+                  .clip(RoundedCornerShape(18.dp))
                 .clickable { viewModel.openFolder(folder.id) },
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -548,7 +550,7 @@ fun CloudScreen(
       }
 
       // Section Header: Files (N)
-      item {
+      item(key = "cloud_files_header", contentType = "section_header") {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -567,7 +569,7 @@ fun CloudScreen(
       }
 
       if (state.files.isEmpty()) {
-        item {
+        item(key = "cloud_files_empty", contentType = "empty_state") {
           Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             NexDriveStateCard(
               icon = Icons.Outlined.CloudQueue,
@@ -580,7 +582,11 @@ fun CloudScreen(
         }
       } else if (state.viewMode == ViewLayoutMode.GRID) {
         val rows = state.files.chunked(3)
-        items(rows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
+        items(
+          items = rows,
+          key = { row -> row.joinToString("_") { it.id } },
+          contentType = { "cloud_grid_row" },
+        ) { rowItems ->
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -588,7 +594,7 @@ fun CloudScreen(
             rowItems.forEach { file ->
               CloudGridFileCard(
                 file = file,
-                thumbnailFile = viewModel.getThumbnailFile(file),
+                thumbnailPath = state.thumbnailPaths[file.id],
                 onClick = { selectedCloudFile = file },
                 modifier = Modifier.weight(1f),
               )
@@ -599,10 +605,14 @@ fun CloudScreen(
           }
         }
       } else {
-        items(state.files, key = { it.id }) { file ->
+        items(
+          items = state.files,
+          key = { it.id },
+          contentType = { "cloud_list_item" },
+        ) { file ->
           CloudListFileCard(
             file = file,
-            thumbnailFile = viewModel.getThumbnailFile(file),
+            thumbnailPath = state.thumbnailPaths[file.id],
             onClick = { selectedCloudFile = file },
             onDownload = { viewModel.downloadCloudFile(file, downloadStartedTemplate) },
           )
@@ -610,7 +620,7 @@ fun CloudScreen(
       }
 
       if (state.transfers.isNotEmpty()) {
-        item {
+        item(key = "cloud_transfers_header", contentType = "section_header") {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -625,7 +635,11 @@ fun CloudScreen(
             }
           }
         }
-        items(state.transfers, key = { it.id }) { task ->
+        items(
+          items = state.transfers,
+          key = { it.id },
+          contentType = { "transfer_task" },
+        ) { task ->
           NexDriveCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically) {
@@ -690,6 +704,7 @@ fun CloudScreen(
           }
         }
       }
+    }
     }
   }
 }
@@ -989,7 +1004,7 @@ private fun CloudDestinationStrip(
           if (lastSyncMillis > 0L) {
             stringResource(
               R.string.cloud_sync_last,
-              SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSyncMillis)),
+              ByteFormatter.formatTime(lastSyncMillis),
             )
           } else {
             stringResource(R.string.cloud_sync_never)
@@ -1107,10 +1122,11 @@ private fun CloudBreadcrumbsAndCategoryPills(
 @Composable
 private fun CloudGridFileCard(
   file: CloudFileItem,
-  thumbnailFile: File?,
+  thumbnailPath: String?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   Column(
     modifier =
       modifier
@@ -1127,9 +1143,17 @@ private fun CloudGridFileCard(
           .background(MaterialTheme.colorScheme.surfaceVariant),
       contentAlignment = Alignment.Center,
     ) {
-      if (thumbnailFile != null) {
+      if (thumbnailPath != null) {
+        val request =
+          remember(thumbnailPath) {
+            ImageRequest.Builder(context)
+              .data(File(thumbnailPath))
+              .size(256)
+              .crossfade(false)
+              .build()
+          }
         AsyncImage(
-          model = thumbnailFile,
+          model = request,
           contentDescription = file.name,
           contentScale = ContentScale.Crop,
           modifier = Modifier.matchParentSize(),
@@ -1182,10 +1206,11 @@ private fun CloudGridFileCard(
 @Composable
 private fun CloudListFileCard(
   file: CloudFileItem,
-  thumbnailFile: File?,
+  thumbnailPath: String?,
   onClick: () -> Unit,
   onDownload: () -> Unit,
 ) {
+  val context = LocalContext.current
   Surface(
     modifier =
       Modifier.fillMaxWidth()
@@ -1207,9 +1232,17 @@ private fun CloudListFileCard(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
       ) {
-        if (thumbnailFile != null) {
+        if (thumbnailPath != null) {
+          val request =
+            remember(thumbnailPath) {
+              ImageRequest.Builder(context)
+                .data(File(thumbnailPath))
+                .size(128)
+                .crossfade(false)
+                .build()
+            }
           AsyncImage(
-            model = thumbnailFile,
+            model = request,
             contentDescription = file.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),

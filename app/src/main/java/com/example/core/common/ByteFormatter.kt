@@ -10,19 +10,33 @@ import kotlin.math.pow
 
 object ByteFormatter {
   private val units = arrayOf("B", "KB", "MB", "GB", "TB")
-  private val sizeFormat = DecimalFormat("#,##0.##")
+  private val sizeFormat = ThreadLocal.withInitial { DecimalFormat("#,##0.##") }
+  private val timestampFormat = ThreadLocal.withInitial {
+    mutableMapOf<String, SimpleDateFormat>()
+  }
 
   fun format(bytes: Long): String {
     if (bytes <= 0L) return "0 B"
     val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt().coerceIn(0, units.lastIndex)
     val value = bytes / 1024.0.pow(digitGroups.toDouble())
-    return "${sizeFormat.format(value)} ${units[digitGroups]}"
+    val fmt = sizeFormat.get() ?: DecimalFormat("#,##0.##")
+    return "${fmt.format(value)} ${units[digitGroups]}"
   }
 
   fun formatTimestamp(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
     if (epochMillis <= 0L) return "—"
-    val formatter = SimpleDateFormat("dd MMM yyyy, HH:mm", locale)
-    return formatter.format(Date(epochMillis))
+    return cachedFormatter("dd MMM yyyy, HH:mm", locale).format(Date(epochMillis))
+  }
+
+  fun formatTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
+    if (epochMillis <= 0L) return "—"
+    return cachedFormatter("HH:mm", locale).format(Date(epochMillis))
+  }
+
+  private fun cachedFormatter(pattern: String, locale: Locale): SimpleDateFormat {
+    val key = "$pattern|${locale.toLanguageTag()}"
+    val map = timestampFormat.get() ?: return SimpleDateFormat(pattern, locale)
+    return map.getOrPut(key) { SimpleDateFormat(pattern, locale) }
   }
 }
 

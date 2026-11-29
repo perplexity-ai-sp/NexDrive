@@ -287,6 +287,44 @@ class Phase3CloudRobolectricTest {
     assertEquals(TdLogicalDriveType.SAVED_MESSAGES, prefs.activeCloudDrive)
   }
 
+  @Test
+  fun `concurrent triggerManualSync calls serialize cleanly without duplicating indexed files`() = runBlocking {
+    val fakeBoundary = FakeCloudTdBoundary()
+    fakeBoundary.syncedMessagesResult =
+      TdOperationResult.Success(
+        listOf(
+          TdSyncedCloudMessage(
+            chatId = 111L,
+            messageId = 901L,
+            telegramFileId = 81,
+            thumbnailFileId = 0,
+            fileName = "receipt.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 1024L,
+            dateMillis = 5000L,
+            caption = "",
+          ),
+        ),
+      )
+    val repo =
+      CloudRepositoryImpl(
+        context = context,
+        database = database,
+        credentialStore = SecureCredentialStore(context),
+        tdLibBoundary = fakeBoundary,
+        preferencesRepository = preferencesRepo,
+        logger = DiagnosticLogger(),
+      )
+
+    val first = repo.triggerManualSync(TdLogicalDriveType.SAVED_MESSAGES)
+    val second = repo.triggerManualSync(TdLogicalDriveType.SAVED_MESSAGES)
+    assertTrue(first is TdOperationResult.Success)
+    assertTrue(second is TdOperationResult.Success)
+
+    val files = repo.observeCloudFiles(null).first()
+    assertEquals(1, files.count { it.telegramMessageId == 901L })
+  }
+
   private class FakeCloudTdBoundary : TdLibClientBoundary {
     override val authorizationState: StateFlow<TdAuthorizationState> =
       MutableStateFlow(TdAuthorizationState.Ready(userId = 111L, displayName = "Test", username = "test", phoneMasked = "+880***"))

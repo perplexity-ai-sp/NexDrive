@@ -41,8 +41,34 @@ internal class TdLibJniDispatcher {
   @Volatile
   private var logoutClosedDeferred: CompletableDeferred<Unit>? = null
 
+  @Volatile
+  private var lastTdErrorCode: Int = 0
+
+  @Volatile
+  private var lastTdErrorMessage: String? = null
+
+  @Volatile
+  private var lastTdErrorAtMs: Long = 0L
+
   val isClientActive: Boolean
     get() = clientInstance != null
+
+  fun consumeLastClosedError(): Pair<Int, String?> {
+    val ageMs = System.currentTimeMillis() - lastTdErrorAtMs
+    val code = if (ageMs in 0L..120_000L) lastTdErrorCode else 0
+    val msg = if (ageMs in 0L..120_000L) lastTdErrorMessage else null
+    lastTdErrorCode = 0
+    lastTdErrorMessage = null
+    lastTdErrorAtMs = 0L
+    return code to msg
+  }
+
+  private fun recordTdError(code: Int, message: String?) {
+    if (message.isNullOrBlank() && code == 0) return
+    lastTdErrorCode = code
+    lastTdErrorMessage = message
+    lastTdErrorAtMs = System.currentTimeMillis()
+  }
 
   fun setPendingParameters(
     config: TdLibParametersConfig,
@@ -136,22 +162,31 @@ internal class TdLibJniDispatcher {
   }
 
   private fun buildSetTdlibParametersFunction(config: TdLibParametersConfig): Any? =
-    instantiateTdObject("org.drinkless.tdlib.TdApi\$SetTdlibParameters") { obj ->
-      setFieldIfPresent(obj, "useTestDc", false)
-      setFieldIfPresent(obj, "databaseDirectory", config.databaseDirectory)
-      setFieldIfPresent(obj, "filesDirectory", config.filesDirectory)
-      setFieldIfPresent(obj, "databaseEncryptionKey", ByteArray(0))
-      setFieldIfPresent(obj, "useFileDatabase", config.useFileDatabase)
-      setFieldIfPresent(obj, "useChatInfoDatabase", config.useChatInfoDatabase)
-      setFieldIfPresent(obj, "useMessageDatabase", config.useMessageDatabase)
-      setFieldIfPresent(obj, "useSecretChats", config.useSecretChats)
-      setFieldIfPresent(obj, "apiId", config.apiId)
-      setFieldIfPresent(obj, "apiHash", config.apiHash)
-      setFieldIfPresent(obj, "systemLanguageCode", config.systemLanguageCode.ifBlank { "en" })
-      setFieldIfPresent(obj, "deviceModel", config.deviceModel.ifBlank { "Android" })
-      setFieldIfPresent(obj, "systemVersion", config.systemVersion.ifBlank { "14" })
-      setFieldIfPresent(obj, "applicationVersion", config.applicationVersion.ifBlank { "1.0" })
-    }
+    runCatching {
+      val lang = config.systemLanguageCode.ifBlank { "en" }
+      val device = config.deviceModel.ifBlank { "Android" }
+      val sysVer = config.systemVersion.ifBlank { "14" }
+      val appVer = config.applicationVersion.ifBlank { "1.0" }
+      val encKey = ByteArray(0)
+      instantiateTdObject("org.drinkless.tdlib.TdApi\$SetTdlibParameters") { obj ->
+        setFieldStrict(obj, "useTestDc", false)
+        setFieldStrict(obj, "databaseDirectory", config.databaseDirectory)
+        setFieldStrict(obj, "filesDirectory", config.filesDirectory)
+        setFieldIfPresent(obj, "databaseEncryptionKey", encKey)
+        setFieldIfPresent(obj, "useFileDatabase", config.useFileDatabase)
+        setFieldIfPresent(obj, "useChatInfoDatabase", config.useChatInfoDatabase)
+        setFieldIfPresent(obj, "useMessageDatabase", config.useMessageDatabase)
+        setFieldIfPresent(obj, "useSecretChats", config.useSecretChats)
+        setFieldStrict(obj, "apiId", config.apiId)
+        setFieldStrict(obj, "apiHash", config.apiHash)
+        setFieldStrict(obj, "systemLanguageCode", lang)
+        setFieldStrict(obj, "deviceModel", device)
+        setFieldStrict(obj, "systemVersion", sysVer)
+        setFieldStrict(obj, "applicationVersion", appVer)
+        setFieldIfPresent(obj, "enableStorageOptimizer", true)
+        setFieldIfPresent(obj, "ignoreFileNames", false)
+      }
+    }.getOrNull()
 
   fun sendSetTdlibParameters(config: TdLibParametersConfig, onFailure: (String) -> Unit) {
     pendingParamsConfig = config
@@ -781,51 +816,68 @@ internal class TdLibJniDispatcher {
           ?: return TdOperationResult.Failure(code = 500, message = "Saved Messages chat ID missing")
       }
 
+    val absPath = localFile.absolutePath
     val inputFile =
-      instantiateTdObject("org.drinkless.tdlib.TdApi\$InputFileLocal") { obj ->
-        setFieldIfPresent(obj, "path", localFile.absolutePath)
-      } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build InputFileLocal")
+      buildInputFileLocal(absPath).getOrElse { err ->
+        return TdOperationResult.Failure(code = 500, message = err.message ?: "Failed to build InputFileLocal")
+      }
+    val verifiedPath = getStringField(inputFile, "path").orEmpty()
+    if (verifiedPath.isBlank()) {
+      return TdOperationResult.Failure(code = 500, message = "Upload path was empty inside InputFileLocal")
+    }
 
     val formattedCaption = createFormattedText(request.captionIndexJson.take(1024))
 
     val inputThumbnail =
-      request.thumbnailPath?.takeIf { File(it).exists() && File(it).length() > 0L }?.let { thumbPath ->
-        val thumbFile =
-          instantiateTdObject("org.drinkless.tdlib.TdApi\$InputFileLocal") { obj ->
-            setFieldIfPresent(obj, "path", thumbPath)
-          }
-        if (thumbFile != null) {
-          instantiateTdObject("org.drinkless.tdlib.TdApi\$InputThumbnail") { obj ->
-            setFieldIfPresent(obj, "thumbnail", thumbFile)
-            setFieldIfPresent(obj, "width", request.thumbnailWidth.coerceAtLeast(0))
-            setFieldIfPresent(obj, "height", request.thumbnailHeight.coerceAtLeast(0))
-          }
-        } else null
-      }
+      request.thumbnailPath
+        ?.takeIf { path ->
+          val f = File(path)
+          f.exists() && f.isFile && f.canRead() && f.length() > 0L
+        }
+        ?.let { thumbPath ->
+          buildInputThumbnail(
+            thumbPath = File(thumbPath).absolutePath,
+            width = request.thumbnailWidth.coerceAtLeast(0),
+            height = request.thumbnailHeight.coerceAtLeast(0),
+          )
+        }
 
-    val documentContent =
-      instantiateTdObject("org.drinkless.tdlib.TdApi\$InputMessageDocument") { obj ->
-        setFieldIfPresent(obj, "document", inputFile)
-        setFieldIfPresent(obj, "thumbnail", inputThumbnail)
-        setFieldIfPresent(obj, "disableContentTypeDetection", true)
-        setFieldIfPresent(obj, "caption", formattedCaption)
-      } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build InputMessageDocument")
-
-    val sendMessageFn =
-      instantiateTdObject("org.drinkless.tdlib.TdApi\$SendMessage") { obj ->
-        setFieldIfPresent(obj, "chatId", targetChatId)
-        setFieldIfPresent(obj, "messageThreadId", 0L)
-        setFieldIfPresent(obj, "topicId", null)
-        setFieldIfPresent(obj, "replyTo", null)
-        setFieldIfPresent(obj, "options", null)
-        setFieldIfPresent(obj, "replyMarkup", null)
-        setFieldIfPresent(obj, "inputMessageContent", documentContent)
-      } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build SendMessage")
+    val initialAttempt =
+      dispatchInputMessageDocument(
+        targetChatId = targetChatId,
+        inputFile = inputFile,
+        inputThumbnail = inputThumbnail,
+        formattedCaption = formattedCaption,
+      )
 
     val messageObj =
-      sendAwait(sendMessageFn, timeoutMs = 120_000L).getOrElse { err ->
-        return TdOperationResult.Failure(code = 500, message = err.message ?: "Telegram upload dispatch failed")
+      if (initialAttempt.isFailure && inputThumbnail != null) {
+        val rebuildFile = buildInputFileLocal(absPath).getOrNull() ?: inputFile
+        val retryWithoutThumb =
+          dispatchInputMessageDocument(
+            targetChatId = targetChatId,
+            inputFile = rebuildFile,
+            inputThumbnail = null,
+            formattedCaption = formattedCaption,
+          )
+        retryWithoutThumb.getOrElse { retryErr ->
+          val primaryErr = initialAttempt.exceptionOrNull()
+          val code = (retryErr as? TdExceptionWithCode)?.code ?: (primaryErr as? TdExceptionWithCode)?.code ?: 500
+          return TdOperationResult.Failure(
+            code = code,
+            message = retryErr.message ?: primaryErr?.message ?: "Telegram upload dispatch failed",
+          )
+        }
+      } else {
+        initialAttempt.getOrElse { err ->
+          val code = (err as? TdExceptionWithCode)?.code ?: 500
+          return TdOperationResult.Failure(
+            code = code,
+            message = err.message ?: "Telegram upload dispatch failed",
+          )
+        }
       }
+
     val messageId = getLongField(messageObj, "id") ?: 0L
     val tdFileObj = extractFileFromMessage(messageObj)
     val telegramFileId = tdFileObj?.let { getIntField(it, "id") } ?: 0
@@ -840,6 +892,111 @@ internal class TdLibJniDispatcher {
         isUploadAlreadyCompleted = alreadyCompleted,
       ),
     )
+  }
+
+  private fun buildInputFileLocal(absolutePath: String): Result<Any> =
+    runCatching {
+      val obj =
+        constructTdObject("org.drinkless.tdlib.TdApi\$InputFileLocal", absolutePath)
+          ?: instantiateTdObjectStrict("org.drinkless.tdlib.TdApi\$InputFileLocal") { instance ->
+            setFieldStrict(instance, "path", absolutePath)
+          }
+      val storedPath = getStringField(obj, "path").orEmpty()
+      if (storedPath.isBlank()) {
+        setFieldStrict(obj, "path", absolutePath)
+      }
+      obj
+    }
+
+  private fun buildInputThumbnail(
+    thumbPath: String,
+    width: Int,
+    height: Int,
+  ): Any? =
+    runCatching {
+      val thumbInputFile = buildInputFileLocal(thumbPath).getOrNull() ?: return@runCatching null
+      val thumbObj =
+        constructTdObject("org.drinkless.tdlib.TdApi\$InputThumbnail", thumbInputFile, width, height)
+          ?: instantiateTdObjectStrict("org.drinkless.tdlib.TdApi\$InputThumbnail") { instance ->
+            setFieldStrict(instance, "thumbnail", thumbInputFile)
+            setFieldIfPresent(instance, "width", width)
+            setFieldIfPresent(instance, "height", height)
+          }
+      if (getFieldValue(thumbObj, "thumbnail") == null) null else thumbObj
+    }.getOrNull()
+
+  private suspend fun dispatchInputMessageDocument(
+    targetChatId: Long,
+    inputFile: Any,
+    inputThumbnail: Any?,
+    formattedCaption: Any?,
+  ): Result<Any> {
+    val documentContent =
+      runCatching {
+        val built =
+          constructTdObject(
+            "org.drinkless.tdlib.TdApi\$InputMessageDocument",
+            inputFile,
+            inputThumbnail,
+            true,
+            formattedCaption,
+          ) ?: instantiateTdObjectStrict("org.drinkless.tdlib.TdApi\$InputMessageDocument") { obj ->
+            setFieldStrict(obj, "document", inputFile)
+            setFieldIfPresent(obj, "thumbnail", inputThumbnail)
+            setFieldIfPresent(obj, "disableContentTypeDetection", true)
+            setFieldIfPresent(obj, "caption", formattedCaption)
+          }
+        if (getFieldValue(built, "document") == null) {
+          setFieldStrict(built, "document", inputFile)
+        }
+        val docField = getFieldValue(built, "document")
+          ?: error("InputMessageDocument.document is null after construction")
+        val docPath = getStringField(docField, "path").orEmpty()
+        if (docPath.isBlank()) {
+          error("InputMessageDocument.document.path is empty after construction")
+        }
+        built
+      }.getOrElse { err ->
+        return Result.failure(err)
+      }
+
+    val sendMessageFn =
+      runCatching {
+        val built =
+          constructTdObject(
+            "org.drinkless.tdlib.TdApi\$SendMessage",
+            targetChatId,
+            0L,
+            null,
+            null,
+            null,
+            documentContent,
+          ) ?: constructTdObject(
+            "org.drinkless.tdlib.TdApi\$SendMessage",
+            targetChatId,
+            null,
+            null,
+            null,
+            null,
+            documentContent,
+          ) ?: instantiateTdObjectStrict("org.drinkless.tdlib.TdApi\$SendMessage") { obj ->
+            setFieldStrict(obj, "chatId", targetChatId)
+            setFieldIfPresent(obj, "messageThreadId", 0L)
+            setFieldIfPresent(obj, "topicId", null)
+            setFieldIfPresent(obj, "replyTo", null)
+            setFieldIfPresent(obj, "options", null)
+            setFieldIfPresent(obj, "replyMarkup", null)
+            setFieldStrict(obj, "inputMessageContent", documentContent)
+          }
+        if (getFieldValue(built, "inputMessageContent") == null) {
+          setFieldStrict(built, "inputMessageContent", documentContent)
+        }
+        built
+      }.getOrElse { err ->
+        return Result.failure(err)
+      }
+
+    return sendAwait(sendMessageFn, timeoutMs = 120_000L)
   }
 
   suspend fun downloadFile(request: TdDownloadRequest): TdOperationResult<String> {
@@ -947,6 +1104,11 @@ internal class TdLibJniDispatcher {
     return id.takeIf { it != 0L }
   }
 
+  private class TdExceptionWithCode(
+    val code: Int,
+    message: String,
+  ) : IllegalStateException(message)
+
   private suspend fun sendAwait(
     tdFunction: Any,
     timeoutMs: Long = 30_000L,
@@ -961,8 +1123,12 @@ internal class TdLibJniDispatcher {
         when {
           res == null -> deferred.complete(Result.failure(IllegalStateException("Empty TDLib response")))
           res.javaClass.simpleName == "Error" -> {
+            val code = getIntField(res, "code") ?: 500
             val msg = getStringField(res, "message") ?: "TDLib request error"
-            deferred.complete(Result.failure(IllegalStateException(msg)))
+            if (code == 401 || code == 406 || code == 420) {
+              recordTdError(code, msg)
+            }
+            deferred.complete(Result.failure(TdExceptionWithCode(code, msg)))
           }
           else -> deferred.complete(Result.success(res))
         }
@@ -987,8 +1153,14 @@ internal class TdLibJniDispatcher {
     val handler =
       createSafeProxy(client.javaClass.classLoader, resultHandlerInterface) { _, args ->
         val res = args?.firstOrNull()
-        if (res != null && res.javaClass.simpleName != "Error") {
-          handleAuthorizationStateObject(res, onAuthStateChanged, onError)
+        if (res != null) {
+          if (res.javaClass.simpleName == "Error") {
+            val code = getIntField(res, "code") ?: 0
+            val msg = getStringField(res, "message")
+            recordTdError(code, msg)
+          } else {
+            handleAuthorizationStateObject(res, onAuthStateChanged, onError)
+          }
         }
       }
     runCatching {
@@ -1004,7 +1176,9 @@ internal class TdLibJniDispatcher {
       createSafeProxy(client.javaClass.classLoader, resultHandlerInterface) { _, args ->
         val res = args?.firstOrNull()
         if (res != null && res.javaClass.simpleName == "Error") {
+          val code = getIntField(res, "code") ?: 0
           val msg = getStringField(res, "message")
+          recordTdError(code, msg)
           onFailure(msg ?: "TDLib request error")
         }
       }
@@ -1176,20 +1350,9 @@ internal class TdLibJniDispatcher {
         onError("Please sign in using your phone number or approve the session.")
       }
       "AuthorizationStateReady" -> {
-        runCatching {
-          val boolVal =
-            instantiateTdObject("org.drinkless.tdlib.TdApi\$OptionValueBoolean") { obj ->
-              setFieldIfPresent(obj, "value", true)
-            }
-          val setOpt =
-            boolVal?.let { v ->
-              instantiateTdObject("org.drinkless.tdlib.TdApi\$SetOption") { obj ->
-                setFieldIfPresent(obj, "name", "online")
-                setFieldIfPresent(obj, "value", v)
-              }
-            }
-          if (setOpt != null) sendRaw(setOpt) {}
-        }
+        lastTdErrorCode = 0
+        lastTdErrorMessage = null
+        lastTdErrorAtMs = 0L
         onAuthStateChanged(
           TdAuthorizationState.Ready(
             userId = cachedSelfUserId,
@@ -1262,6 +1425,38 @@ internal class TdLibJniDispatcher {
       }
     }.getOrNull()
 
+  private fun constructTdObject(
+    className: String,
+    vararg args: Any?,
+  ): Any? =
+    runCatching {
+      val clazz = Class.forName(className)
+      val matchingCtor =
+        clazz.constructors.firstOrNull { ctor ->
+          val params = ctor.parameterTypes
+          if (params.size != args.size) return@firstOrNull false
+          params.indices.all { i -> isCompatibleArg(params[i], args[i]) }
+        } ?: return@runCatching null
+      matchingCtor.newInstance(*args)
+    }.getOrNull()
+
+  private fun isCompatibleArg(
+    paramType: Class<*>,
+    arg: Any?,
+  ): Boolean {
+    if (arg == null) return !paramType.isPrimitive
+    val boxed =
+      when (paramType) {
+        java.lang.Boolean.TYPE -> java.lang.Boolean::class.java
+        java.lang.Integer.TYPE -> java.lang.Integer::class.java
+        java.lang.Long.TYPE -> java.lang.Long::class.java
+        java.lang.Double.TYPE -> java.lang.Double::class.java
+        java.lang.Float.TYPE -> java.lang.Float::class.java
+        else -> paramType
+      }
+    return boxed.isAssignableFrom(arg.javaClass)
+  }
+
   private inline fun instantiateTdObject(
     className: String,
     configure: (Any) -> Unit,
@@ -1273,9 +1468,34 @@ internal class TdLibJniDispatcher {
       instance
     }.getOrNull()
 
+  private inline fun instantiateTdObjectStrict(
+    className: String,
+    configure: (Any) -> Unit,
+  ): Any {
+    val clazz = Class.forName(className)
+    val instance = clazz.getConstructor().newInstance()
+    configure(instance)
+    return instance
+  }
+
+  private fun setFieldStrict(target: Any, fieldName: String, value: Any?) {
+    val field =
+      runCatching { target.javaClass.getField(fieldName) }.getOrNull()
+        ?: runCatching {
+          target.javaClass.getDeclaredField(fieldName).apply { isAccessible = true }
+        }.getOrNull()
+        ?: error(
+          "Missing field '$fieldName' on ${target.javaClass.simpleName} " +
+            "(available=${target.javaClass.fields.joinToString { it.name }})",
+        )
+    field.set(target, value)
+  }
+
   private fun setFieldIfPresent(target: Any, fieldName: String, value: Any?) {
     runCatching {
-      val field = target.javaClass.getField(fieldName)
+      val field =
+        runCatching { target.javaClass.getField(fieldName) }.getOrNull()
+          ?: target.javaClass.getDeclaredField(fieldName).apply { isAccessible = true }
       field.set(target, value)
     }
   }

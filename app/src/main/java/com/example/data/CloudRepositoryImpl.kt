@@ -57,6 +57,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object CloudIndexValidator {
@@ -111,8 +113,13 @@ class CloudRepositoryImpl(
   private val activeByMessageKey = ConcurrentHashMap<String, ActiveUploadTrack>()
   private val earlySendEvents = ConcurrentHashMap<String, TdMessageSendEvent>()
   private val lastProgressPersistMs = ConcurrentHashMap<String, Long>()
+  private val syncMutex = Mutex()
   @Volatile
   private var lastAutoSyncedUserId: Long = 0L
+  @Volatile
+  private var lastSuccessfulSyncAtMs: Long = 0L
+  @Volatile
+  private var lastSuccessfulSyncDrive: TdLogicalDriveType? = null
 
   init {
     scope.launch {
@@ -126,11 +133,16 @@ class CloudRepositoryImpl(
           if (switched) {
             logger.log("CloudChannel", "Detected different Telegram account; reset previous channel link")
           }
-          if (lastAutoSyncedUserId != authState.userId) {
+          val isNewLoginUser = lastAutoSyncedUserId != authState.userId
+          if (isNewLoginUser) {
             lastAutoSyncedUserId = authState.userId
             val activeDrive = runCatching { preferencesRepository.preferences.first().activeCloudDrive }
               .getOrDefault(TdLogicalDriveType.SAVED_MESSAGES)
-            runCatching { triggerManualSync(activeDrive) }
+            val ageMs = System.currentTimeMillis() - lastSuccessfulSyncAtMs
+            val hasCachedFiles = runCatching { database.cloudIndexDao().observeFileCount().first() > 0 }.getOrDefault(false)
+            if (!hasCachedFiles || lastSuccessfulSyncDrive != activeDrive || ageMs > 120_000L) {
+              runCatching { triggerManualSync(activeDrive) }
+            }
           }
         } else if (authState !is TdAuthorizationState.Ready) {
           lastAutoSyncedUserId = 0L
@@ -473,155 +485,159 @@ class CloudRepositoryImpl(
     return File(thumbsDir, "${chatId}_${messageId}.jpg")
   }
 
-  override suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit> {
-    val now = System.currentTimeMillis()
-    val diag = tdLibBoundary.diagnostics.value
-    val auth = tdLibBoundary.authorizationState.value
+  override suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit> =
+    syncMutex.withLock {
+      val now = System.currentTimeMillis()
+      val diag = tdLibBoundary.diagnostics.value
+      val auth = tdLibBoundary.authorizationState.value
 
-    if (!diag.nativeStatus.isLoaded) {
-      val msg = "Sync unavailable: native libtdjni.so is not packaged in jniLibs/"
+      if (!diag.nativeStatus.isLoaded) {
+        val msg = "Sync unavailable: native libtdjni.so is not packaged in jniLibs/"
+        database.metadataAndTrashDao().upsertSyncState(
+          SyncStateEntity(
+            driveKey = driveType.name,
+            lastSyncMillis = now,
+            status = CloudSyncStatus.AWAITING_TDLIB.name,
+            pendingCount = 0,
+            lastError = msg,
+          ),
+        )
+        logger.log("CloudSync", msg, DiagnosticLevel.WARN)
+        return@withLock TdOperationResult.Failure(code = 503, message = msg, requiresNativeLibrary = true)
+      }
+
+      if (auth !is TdAuthorizationState.Ready) {
+        val msg = "Sign in to Telegram first to sync ${driveType.name}"
+        database.metadataAndTrashDao().upsertSyncState(
+          SyncStateEntity(
+            driveKey = driveType.name,
+            lastSyncMillis = now,
+            status = CloudSyncStatus.ERROR.name,
+            pendingCount = 0,
+            lastError = msg,
+          ),
+        )
+        return@withLock TdOperationResult.Failure(code = 401, message = msg)
+      }
+
       database.metadataAndTrashDao().upsertSyncState(
         SyncStateEntity(
           driveKey = driveType.name,
           lastSyncMillis = now,
-          status = CloudSyncStatus.AWAITING_TDLIB.name,
+          status = CloudSyncStatus.SYNCING.name,
           pendingCount = 0,
-          lastError = msg,
+          lastError = null,
         ),
       )
-      logger.log("CloudSync", msg, DiagnosticLevel.WARN)
-      return TdOperationResult.Failure(code = 503, message = msg, requiresNativeLibrary = true)
-    }
 
-    if (auth !is TdAuthorizationState.Ready) {
-      val msg = "Sign in to Telegram first to sync ${driveType.name}"
+      val targetChatId =
+        when (val chatRes = resolveTargetChatId(driveType)) {
+          is TdOperationResult.Success -> chatRes.data
+          is TdOperationResult.Failure -> {
+            database.metadataAndTrashDao().upsertSyncState(
+              SyncStateEntity(
+                driveKey = driveType.name,
+                lastSyncMillis = now,
+                status = CloudSyncStatus.IDLE.name,
+                pendingCount = 0,
+                lastError = null,
+              ),
+            )
+            return@withLock TdOperationResult.Success(Unit)
+          }
+        }
+
+      val historyRes = tdLibBoundary.syncChatHistory(targetChatId = targetChatId, limit = 100)
+      if (historyRes is TdOperationResult.Failure) {
+        database.metadataAndTrashDao().upsertSyncState(
+          SyncStateEntity(
+            driveKey = driveType.name,
+            lastSyncMillis = System.currentTimeMillis(),
+            status = CloudSyncStatus.ERROR.name,
+            pendingCount = 0,
+            lastError = historyRes.message,
+          ),
+        )
+        logger.log("CloudSync", "Sync failed: ${historyRes.message}", DiagnosticLevel.WARN)
+        return@withLock historyRes
+      }
+
+      val syncedMessages = (historyRes as TdOperationResult.Success).data
+      val defaultRootId = if (driveType == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
+      val existingFiles = database.cloudIndexDao().observeAllFiles().first()
+      val existingByRef =
+        existingFiles
+          .filter { it.telegramChatId != 0L && it.telegramMessageId != 0L }
+          .associateBy { it.telegramChatId to it.telegramMessageId }
+      val validFolderIds =
+        database.cloudIndexDao().observeFoldersByDrive(driveType.name).first().map { it.id }.toSet()
+
+      val touchedFolderIds = mutableSetOf<String>()
+      val upserts = mutableListOf<CloudFileEntity>()
+      for (msg in syncedMessages) {
+        val existing = existingByRef[msg.chatId to msg.messageId]
+        val parsedCaption = parseCaptionMetadata(msg.caption)
+        val resolvedFolderId =
+          when {
+            existing != null -> existing.folderId
+            parsedCaption.folderId != null && parsedCaption.folderId in validFolderIds -> parsedCaption.folderId
+            else -> defaultRootId
+          }
+        val resolvedName = parsedCaption.fileName?.ifBlank { null } ?: msg.fileName
+        val entityId = existing?.id ?: "tg_${msg.chatId}_${msg.messageId}"
+        upserts.add(
+          CloudFileEntity(
+            id = entityId,
+            folderId = resolvedFolderId,
+            telegramChatId = msg.chatId,
+            telegramMessageId = msg.messageId,
+            name = resolvedName,
+            sizeBytes = msg.sizeBytes.coerceAtLeast(existing?.sizeBytes ?: 0L),
+            mimeType = msg.mimeType,
+            category = FileCategoryClassifier.classify(resolvedName).name,
+            sha256 = parsedCaption.sha256 ?: existing?.sha256,
+            updatedAtMillis = msg.dateMillis,
+          ),
+        )
+        if (!resolvedFolderId.startsWith("root")) {
+          touchedFolderIds.add(resolvedFolderId)
+        }
+      }
+
+      if (upserts.isNotEmpty()) {
+        database.cloudIndexDao().upsertFiles(upserts)
+        touchedFolderIds.forEach { syncFolderItemCount(it) }
+      }
+
+      // Fetch missing thumbnails for synced media/documents (bounded to 10 per sync to avoid post-login RPC burst)
+      var thumbsFetched = 0
+      for (msg in syncedMessages) {
+        if (thumbsFetched >= 10) break
+        if (msg.thumbnailFileId == 0) continue
+        val thumbDest = cloudThumbnailFileFor(msg.chatId, msg.messageId)
+        if (!thumbDest.exists() || thumbDest.length() == 0L) {
+          val dl = tdLibBoundary.downloadThumbnail(msg.thumbnailFileId, thumbDest.absolutePath)
+          if (dl is TdOperationResult.Success) {
+            thumbsFetched++
+          }
+        }
+      }
+
+      val completedAt = System.currentTimeMillis()
+      lastSuccessfulSyncAtMs = completedAt
+      lastSuccessfulSyncDrive = driveType
       database.metadataAndTrashDao().upsertSyncState(
         SyncStateEntity(
           driveKey = driveType.name,
-          lastSyncMillis = now,
-          status = CloudSyncStatus.ERROR.name,
+          lastSyncMillis = completedAt,
+          status = CloudSyncStatus.IDLE.name,
           pendingCount = 0,
-          lastError = msg,
+          lastError = null,
         ),
       )
-      return TdOperationResult.Failure(code = 401, message = msg)
+      logger.log("CloudSync", "Synced ${upserts.size} items (${thumbsFetched} thumbnails) for ${driveType.name}")
+      TdOperationResult.Success(Unit)
     }
-
-    database.metadataAndTrashDao().upsertSyncState(
-      SyncStateEntity(
-        driveKey = driveType.name,
-        lastSyncMillis = now,
-        status = CloudSyncStatus.SYNCING.name,
-        pendingCount = 0,
-        lastError = null,
-      ),
-    )
-
-    val targetChatId =
-      when (val chatRes = resolveTargetChatId(driveType)) {
-        is TdOperationResult.Success -> chatRes.data
-        is TdOperationResult.Failure -> {
-          database.metadataAndTrashDao().upsertSyncState(
-            SyncStateEntity(
-              driveKey = driveType.name,
-              lastSyncMillis = now,
-              status = CloudSyncStatus.IDLE.name,
-              pendingCount = 0,
-              lastError = null,
-            ),
-          )
-          return TdOperationResult.Success(Unit)
-        }
-      }
-
-    val historyRes = tdLibBoundary.syncChatHistory(targetChatId = targetChatId, limit = 100)
-    if (historyRes is TdOperationResult.Failure) {
-      database.metadataAndTrashDao().upsertSyncState(
-        SyncStateEntity(
-          driveKey = driveType.name,
-          lastSyncMillis = System.currentTimeMillis(),
-          status = CloudSyncStatus.ERROR.name,
-          pendingCount = 0,
-          lastError = historyRes.message,
-        ),
-      )
-      logger.log("CloudSync", "Sync failed: ${historyRes.message}", DiagnosticLevel.WARN)
-      return historyRes
-    }
-
-    val syncedMessages = (historyRes as TdOperationResult.Success).data
-    val defaultRootId = if (driveType == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
-    val existingFiles = database.cloudIndexDao().observeAllFiles().first()
-    val existingByRef =
-      existingFiles
-        .filter { it.telegramChatId != 0L && it.telegramMessageId != 0L }
-        .associateBy { it.telegramChatId to it.telegramMessageId }
-    val validFolderIds =
-      database.cloudIndexDao().observeFoldersByDrive(driveType.name).first().map { it.id }.toSet()
-
-    val touchedFolderIds = mutableSetOf<String>()
-    val upserts = mutableListOf<CloudFileEntity>()
-    for (msg in syncedMessages) {
-      val existing = existingByRef[msg.chatId to msg.messageId]
-      val parsedCaption = parseCaptionMetadata(msg.caption)
-      val resolvedFolderId =
-        when {
-          existing != null -> existing.folderId
-          parsedCaption.folderId != null && parsedCaption.folderId in validFolderIds -> parsedCaption.folderId
-          else -> defaultRootId
-        }
-      val resolvedName = parsedCaption.fileName?.ifBlank { null } ?: msg.fileName
-      val entityId = existing?.id ?: "tg_${msg.chatId}_${msg.messageId}"
-      upserts.add(
-        CloudFileEntity(
-          id = entityId,
-          folderId = resolvedFolderId,
-          telegramChatId = msg.chatId,
-          telegramMessageId = msg.messageId,
-          name = resolvedName,
-          sizeBytes = msg.sizeBytes.coerceAtLeast(existing?.sizeBytes ?: 0L),
-          mimeType = msg.mimeType,
-          category = FileCategoryClassifier.classify(resolvedName).name,
-          sha256 = parsedCaption.sha256 ?: existing?.sha256,
-          updatedAtMillis = msg.dateMillis,
-        ),
-      )
-      if (!resolvedFolderId.startsWith("root")) {
-        touchedFolderIds.add(resolvedFolderId)
-      }
-    }
-
-    if (upserts.isNotEmpty()) {
-      database.cloudIndexDao().upsertFiles(upserts)
-      touchedFolderIds.forEach { syncFolderItemCount(it) }
-    }
-
-    // Fetch missing thumbnails for synced media/documents (bounded to 30 per sync for snappy UX)
-    var thumbsFetched = 0
-    for (msg in syncedMessages) {
-      if (thumbsFetched >= 30) break
-      if (msg.thumbnailFileId == 0) continue
-      val thumbDest = cloudThumbnailFileFor(msg.chatId, msg.messageId)
-      if (!thumbDest.exists() || thumbDest.length() == 0L) {
-        val dl = tdLibBoundary.downloadThumbnail(msg.thumbnailFileId, thumbDest.absolutePath)
-        if (dl is TdOperationResult.Success) {
-          thumbsFetched++
-        }
-      }
-    }
-
-    database.metadataAndTrashDao().upsertSyncState(
-      SyncStateEntity(
-        driveKey = driveType.name,
-        lastSyncMillis = System.currentTimeMillis(),
-        status = CloudSyncStatus.IDLE.name,
-        pendingCount = 0,
-        lastError = null,
-      ),
-    )
-    logger.log("CloudSync", "Synced ${upserts.size} items (${thumbsFetched} thumbnails) for ${driveType.name}")
-    return TdOperationResult.Success(Unit)
-  }
 
   override suspend fun uploadContentUris(
     uris: List<Uri>,
@@ -752,15 +768,21 @@ class CloudRepositoryImpl(
     targetChatId: Long,
   ): TdOperationResult<String> {
     val taskId = existingTaskId
+    val stagedCheck = File(dispatchLocalPath)
+    if (!stagedCheck.exists() || !stagedCheck.isFile || !stagedCheck.canRead() || stagedCheck.length() <= 0L) {
+      val msg = "Selected file is empty or unreadable"
+      recordFailedUploadTask(displayName, persistentSourcePath, folderId, sizeBytes, msg, taskId)
+      return TdOperationResult.Failure(404, msg)
+    }
     val cloudFileId = "cf_item_${UUID.randomUUID()}"
     val now = System.currentTimeMillis()
     val caption = CloudIndexValidator.buildCaptionIndexJson(folderId, driveType, displayName)
-    val thumbMeta = createUploadThumbnailFile(dispatchLocalPath, mimeType, displayName, taskId)
+    val thumbMeta = createUploadThumbnailFile(stagedCheck.absolutePath, mimeType, displayName, taskId)
 
     val result =
       tdLibBoundary.dispatchUploadDetailed(
         TdUploadRequest(
-          localPath = dispatchLocalPath,
+          localPath = stagedCheck.absolutePath,
           fileName = displayName,
           targetChatId = targetChatId,
           folderId = folderId,
@@ -1338,6 +1360,8 @@ class CloudRepositoryImpl(
         input.use { inStream ->
           FileOutputStream(stagedFile).use { out ->
             inStream.copyTo(out)
+            out.flush()
+            runCatching { out.fd.sync() }
           }
         }
       } catch (t: Throwable) {

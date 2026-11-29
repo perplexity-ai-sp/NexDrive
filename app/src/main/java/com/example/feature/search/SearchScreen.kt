@@ -308,7 +308,7 @@ fun SearchScreen(
             ),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          items(state.results, key = { it.id }) { file ->
+          items(state.results, key = { it.id }, contentType = { if (it.isDirectory) "folder_row" else "file_row" }) { file ->
             FileNodeRow(
               file = file,
               onClick = {

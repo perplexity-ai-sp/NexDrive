@@ -1,5 +1,6 @@
 package com.example.domain
 
+import androidx.compose.runtime.Immutable
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 
 enum class FileCategory {
@@ -53,6 +54,7 @@ enum class SearchScope {
   CLOUD,
 }
 
+@Immutable
 data class DeviceStorageOverview(
   val totalBytes: Long,
   val usedBytes: Long,
@@ -65,12 +67,14 @@ data class DeviceStorageOverview(
     get() = if (totalBytes > 0L) (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
 }
 
+@Immutable
 data class CategoryStats(
   val category: FileCategory,
   val fileCount: Int,
   val totalBytes: Long,
 )
 
+@Immutable
 data class FileNode(
   val id: String,
   val name: String,
@@ -105,6 +109,7 @@ data class CloudSummary(
   val isAuthenticated: Boolean,
 )
 
+@Immutable
 data class CloudFolderNode(
   val id: String,
   val parentId: String?,
@@ -116,6 +121,7 @@ data class CloudFolderNode(
   val updatedAtMillis: Long,
 )
 
+@Immutable
 data class CloudFileItem(
   val id: String,
   val folderId: String,
@@ -159,6 +165,7 @@ enum class TransferStatus {
   CANCELLED,
 }
 
+@Immutable
 data class TransferTaskItem(
   val id: String,
   val direction: TransferDirection,
@@ -228,6 +235,7 @@ enum class SearchSizeFilter {
   OVER_50MB,
 }
 
+@Immutable
 data class ActivityRecord(
   val id: String,
   val title: String,

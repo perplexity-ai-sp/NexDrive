@@ -403,7 +403,7 @@ fun HomeScreen(
               contentPadding = PaddingValues(horizontal = 20.dp),
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              items(FileCategory.entries, key = { it.name }) { category ->
+              items(FileCategory.entries, key = { it.name }, contentType = { "category_card" }) { category ->
                 val count = overview.categoryCounts[category]?.fileCount ?: 0
                 CategoryQuickCard(
                   category = category,
@@ -432,7 +432,7 @@ fun HomeScreen(
           )
         }
       } else {
-        items(state.recentFiles, key = { "recent_${it.id}" }) { file ->
+        items(state.recentFiles, key = { "recent_${it.id}" }, contentType = { "file_row" }) { file ->
           FileNodeRow(
             file = file,
             onClick = { selectedFile = file },
@@ -458,7 +458,7 @@ fun HomeScreen(
           )
         }
       } else {
-        items(state.favoriteFiles, key = { "fav_${it.id}" }) { file ->
+        items(state.favoriteFiles, key = { "fav_${it.id}" }, contentType = { "file_row" }) { file ->
           FileNodeRow(
             file = file,
             onClick = { selectedFile = file },
@@ -484,7 +484,7 @@ fun HomeScreen(
           )
         }
       } else {
-        items(state.recentActivities, key = { it.id }) { activity ->
+        items(state.recentActivities, key = { it.id }, contentType = { "activity_card" }) { activity ->
           NexDriveCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text(text = activity.title, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(2.dp))

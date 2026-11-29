@@ -736,8 +736,17 @@ fun CloudFileDetailsSheet(
         ) {
           Box(contentAlignment = Alignment.Center) {
             if (thumbnailFile != null) {
+              val ctx = androidx.compose.ui.platform.LocalContext.current
+              val request =
+                remember(thumbnailFile.absolutePath) {
+                  coil.request.ImageRequest.Builder(ctx)
+                    .data(thumbnailFile)
+                    .size(160)
+                    .crossfade(false)
+                    .build()
+                }
               AsyncImage(
-                model = thumbnailFile,
+                model = request,
                 contentDescription = file.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),

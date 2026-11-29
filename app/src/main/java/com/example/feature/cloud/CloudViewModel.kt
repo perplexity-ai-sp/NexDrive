@@ -66,6 +66,7 @@ data class CloudUiState(
   val credentialSource: TdCredentialSource = TdCredentialSource.NONE,
   val folders: List<CloudFolderNode> = emptyList(),
   val files: List<CloudFileItem> = emptyList(),
+  val thumbnailPaths: Map<String, String> = emptyMap(),
   val syncInfo: CloudSyncInfo? = null,
   val transfers: List<TransferTaskItem> = emptyList(),
   val sortField: SortField = SortField.DATE,
@@ -104,6 +105,7 @@ class CloudViewModel(
   private val uploadingState = MutableStateFlow(false)
   private val submittingAuthState = MutableStateFlow(false)
   private val previewUiState = MutableStateFlow<FilePreviewUiState?>(null)
+  private val thumbnailRefreshTick = MutableStateFlow(0L)
 
   private val foldersFlow =
     preferencesRepository.preferences.flatMapLatest { prefs ->
@@ -155,11 +157,12 @@ class CloudViewModel(
           filesFlow,
           cloudRepository.observeTransfers(),
           combine(availableChannelsState, availableConversationsState) { ch, conv -> ch to conv },
-          combine(loadingChannelsState, uploadingState, submittingAuthState, previewUiState) {
+          combine(loadingChannelsState, uploadingState, submittingAuthState, previewUiState, thumbnailRefreshTick) {
             loadingCh,
             uploading,
             submittingAuth,
-            preview ->
+            preview,
+            _ ->
             UiFlags(loadingCh, uploading, submittingAuth, preview)
           },
         ) { folders, files, transfers, chatsPair, flags ->
@@ -232,6 +235,17 @@ class CloudViewModel(
             .let { if (navArgs.sort.second == SortDirection.DESC) it.reversed() else it }
 
         val breadcrumbs = buildBreadcrumbs(dataArgs.folders, navArgs.currentFolderId)
+        val thumbPaths =
+          buildMap(filteredFiles.size) {
+            for (file in filteredFiles) {
+              if (file.telegramChatId != 0L && file.telegramMessageId != 0L) {
+                val candidate = cloudRepository.cloudThumbnailFileFor(file.telegramChatId, file.telegramMessageId)
+                if (candidate.exists() && candidate.length() > 0L) {
+                  put(file.id, candidate.absolutePath)
+                }
+              }
+            }
+          }
 
         CloudUiState(
           stage = effectiveStage,
@@ -251,6 +265,7 @@ class CloudViewModel(
           credentialSource = statusArgs.diag.credentialSource,
           folders = sortedFolders,
           files = filteredFiles,
+          thumbnailPaths = thumbPaths,
           syncInfo = statusArgs.syncInfo,
           transfers = dataArgs.transfers,
           sortField = navArgs.sort.first,
@@ -263,7 +278,7 @@ class CloudViewModel(
           previewState = dataArgs.flags.preview,
         )
       }
-      .flowOn(Dispatchers.Default)
+      .flowOn(Dispatchers.IO)
       .distinctUntilChanged()
       .stateIn(
         scope = viewModelScope,
@@ -488,6 +503,7 @@ class CloudViewModel(
           ?: if (drive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
       when (val res = cloudRepository.uploadContentUris(uris, targetFolder, drive)) {
         is TdOperationResult.Success -> {
+          thumbnailRefreshTick.value++
           feedbackState.value = FeedbackBannerState(String.format(successTemplate, res.data), isError = false)
         }
         is TdOperationResult.Failure -> {
@@ -591,7 +607,10 @@ class CloudViewModel(
     viewModelScope.launch {
       val drive = preferencesRepository.preferences.first().activeCloudDrive
       when (val res = cloudRepository.triggerManualSync(drive)) {
-        is TdOperationResult.Success -> feedbackState.value = null
+        is TdOperationResult.Success -> {
+          thumbnailRefreshTick.value++
+          feedbackState.value = null
+        }
         is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
       }
     }

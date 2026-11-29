@@ -405,7 +405,11 @@ fun FilesScreen(
               ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            items(state.items, key = { it.id }) { file ->
+            items(
+              items = state.items,
+              key = { it.id },
+              contentType = { if (it.isDirectory) "folder_row" else "file_row" },
+            ) { file ->
               val isSelected = file.id in state.selectedIds
               FileNodeRow(
                 file = file,
@@ -444,7 +448,11 @@ fun FilesScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            items(state.items, key = { it.id }) { file ->
+            items(
+              items = state.items,
+              key = { it.id },
+              contentType = { if (it.isDirectory) "folder_grid" else "file_grid" },
+            ) { file ->
               val isSelected = file.id in state.selectedIds
               FileNodeGridCard(
                 file = file,

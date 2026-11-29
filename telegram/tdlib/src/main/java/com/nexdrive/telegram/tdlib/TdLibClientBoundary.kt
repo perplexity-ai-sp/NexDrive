@@ -213,16 +213,45 @@ class DefaultTdLibClientBoundary(
             jniDispatcher.startClient(
               onAuthStateChanged = { nextState ->
                 if (nextState is TdAuthorizationState.Closed && !isUserLogoutInProgress) {
+                  val (errCode, errMsg) = jniDispatcher.consumeLastClosedError()
+                  val msgUpper = errMsg.orEmpty().uppercase(Locale.US)
+                  val isSessionRevoked =
+                    errCode == 401 ||
+                      errCode == 406 ||
+                      msgUpper.contains("SESSION_REVOKED") ||
+                      msgUpper.contains("AUTH_KEY_UNREGISTERED") ||
+                      msgUpper.contains("AUTH_KEY_DUPLICATED") ||
+                      msgUpper.contains("USER_DEACTIVATED") ||
+                      msgUpper.contains("SESSION_EXPIRED")
+                  if (isSessionRevoked) {
+                    runCatching {
+                      File(sessionRootDir, "tdlib_db").deleteRecursively()
+                      ensureSessionDirectories(sessionRootDir)
+                    }
+                  }
                   _connectionState.value = TdConnectionState.DISCONNECTED
+                  val uiMessage =
+                    when {
+                      isSessionRevoked && !errMsg.isNullOrBlank() ->
+                        "Telegram ended this session ($errMsg). Please sign in again."
+                      isSessionRevoked ->
+                        "Telegram ended this session. Please sign in again."
+                      !errMsg.isNullOrBlank() ->
+                        "Telegram connection closed ($errMsg). Tap Reconnect to resume."
+                      else ->
+                        "Telegram connection closed. Tap Reconnect to resume."
+                    }
                   _authorizationState.value =
                     TdAuthorizationState.Error(
-                      message = "Telegram ended this session. Please sign in again.",
+                      message = uiMessage,
                       recoverable = true,
                     )
                   _diagnostics.value =
                     _diagnostics.value.copy(
                       connectionState = TdConnectionState.DISCONNECTED,
-                      lastEventSummary = "TDLib session closed unexpectedly by server",
+                      hasPersistedSessionDb = File(sessionRootDir, "tdlib_db/td.binlog").exists(),
+                      lastEventSummary =
+                        "TDLib session closed (revoked=$isSessionRevoked, code=$errCode, reason=${errMsg ?: "none"})",
                     )
                 } else {
                   _authorizationState.value = nextState

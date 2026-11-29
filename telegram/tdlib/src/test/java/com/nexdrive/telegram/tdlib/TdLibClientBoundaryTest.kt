@@ -230,4 +230,13 @@ class TdLibClientBoundaryTest {
     assertEquals("15", cfg.systemVersion)
     assertEquals("NexDrive 1.0", cfg.applicationVersion)
   }
+
+  @Test
+  fun `consumeLastClosedError returns none when unset and does not crash dispatcher`() {
+    val dispatcher = TdLibJniDispatcher()
+    val (code, msg) = dispatcher.consumeLastClosedError()
+    assertEquals(0, code)
+    assertEquals(null, msg)
+    assertFalse(dispatcher.isClientActive)
+  }
 }

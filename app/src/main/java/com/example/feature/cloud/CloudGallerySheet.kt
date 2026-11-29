@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.core.designsystem.iconForFile
@@ -74,10 +76,11 @@ private enum class GalleryMediaFilter {
 @Composable
 fun CloudGalleryDialog(
   files: List<CloudFileItem>,
-  thumbnailResolver: (CloudFileItem) -> File?,
+  thumbnailPaths: Map<String, String>,
   onSelectFile: (CloudFileItem) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val context = LocalContext.current
   var mediaFilter by remember { mutableStateOf(GalleryMediaFilter.ALL) }
 
   val mediaFiles = remember(files, mediaFilter) {
@@ -193,6 +196,7 @@ fun CloudGalleryDialog(
               item(
                 key = "month_$monthLabel",
                 span = { GridItemSpan(maxLineSpan) },
+                contentType = "gallery_month_header",
               ) {
                 Text(
                   text = monthLabel,
@@ -201,8 +205,12 @@ fun CloudGalleryDialog(
                   modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
                 )
               }
-              items(itemsInMonth, key = { "gal_${it.id}" }) { media ->
-                val thumb = thumbnailResolver(media)
+              items(
+                items = itemsInMonth,
+                key = { "gal_${it.id}" },
+                contentType = { "gallery_media_item" },
+              ) { media ->
+                val thumbPath = thumbnailPaths[media.id]
                 Box(
                   modifier =
                     Modifier.fillMaxWidth()
@@ -213,9 +221,17 @@ fun CloudGalleryDialog(
                       .testTag("cloud_gallery_item_${media.id}"),
                   contentAlignment = Alignment.Center,
                 ) {
-                  if (thumb != null) {
+                  if (thumbPath != null) {
+                    val request =
+                      remember(thumbPath) {
+                        ImageRequest.Builder(context)
+                          .data(File(thumbPath))
+                          .size(256)
+                          .crossfade(false)
+                          .build()
+                      }
                     AsyncImage(
-                      model = thumb,
+                      model = request,
                       contentDescription = media.name,
                       contentScale = ContentScale.Crop,
                       modifier = Modifier.matchParentSize(),
