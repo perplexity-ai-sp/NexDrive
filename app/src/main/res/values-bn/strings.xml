@@ -370,4 +370,17 @@
     <string name="cloud_file_download_cd">টেলিগ্রাম থেকে ডাউনলোড</string>
     <string name="home_quick_upload_title">টেলিগ্রাম ক্লাউডে আপলোড</string>
     <string name="home_quick_upload_open_cloud">ক্লাউড ড্রাইভ ও ফোল্ডার খুলুন</string>
+    <string name="cloud_sending_code">কোড পাঠানো হচ্ছে…</string>
+    <string name="cloud_verifying">যাচাই করা হচ্ছে…</string>
+    <string name="cloud_email_title">ইমেইল যাচাই করুন</string>
+    <string name="cloud_email_subtitle">লগইন সুরক্ষিত রাখতে টেলিগ্রামের জন্য একটি ইমেইল ঠিকানা দিন।</string>
+    <string name="cloud_email_label">ইমেইল ঠিকানা</string>
+    <string name="cloud_email_submit">এগিয়ে যান</string>
+    <string name="cloud_email_code_title">ইমেইল ভেরিফিকেশন কোড</string>
+    <string name="cloud_email_code_subtitle">%1$s ঠিকানায় পাঠানো কোডটি লিখুন।</string>
+    <string name="cloud_register_title">প্রোফাইল সম্পূর্ণ করুন</string>
+    <string name="cloud_register_subtitle">নতুন টেলিগ্রাম অ্যাকাউন্ট তৈরি শেষ করতে আপনার নাম লিখুন।</string>
+    <string name="cloud_register_first_name">প্রথম নাম</string>
+    <string name="cloud_register_last_name">শেষ নাম (ঐচ্ছিক)</string>
+    <string name="cloud_register_submit">অ্যাকাউন্ট তৈরি করুন</string>
 </resources>

@@ -281,6 +281,16 @@ class CloudRepositoryImpl(
     return tdLibBoundary.submitPhoneNumber(phone)
   }
 
+  override suspend fun submitEmailAddress(email: String): TdOperationResult<Unit> {
+    logger.log("TDLib", "Submitting email address for authentication")
+    return tdLibBoundary.submitEmailAddress(email)
+  }
+
+  override suspend fun submitEmailCode(code: String): TdOperationResult<Unit> {
+    logger.log("TDLib", "Submitting email verification code")
+    return tdLibBoundary.submitEmailCode(code)
+  }
+
   override suspend fun submitCode(code: String): TdOperationResult<Unit> {
     logger.log("TDLib", "Submitting verification code")
     return tdLibBoundary.submitAuthenticationCode(code)
@@ -289,6 +299,11 @@ class CloudRepositoryImpl(
   override suspend fun submitPassword(password: String): TdOperationResult<Unit> {
     logger.log("TDLib", "Submitting two-step verification")
     return tdLibBoundary.submitTwoStepPassword(password)
+  }
+
+  override suspend fun registerUser(firstName: String, lastName: String): TdOperationResult<Unit> {
+    logger.log("TDLib", "Submitting Telegram user registration")
+    return tdLibBoundary.registerUser(firstName, lastName)
   }
 
   override suspend fun logout(): TdOperationResult<Unit> {
@@ -501,16 +516,21 @@ class CloudRepositoryImpl(
         Triple(localFile.uriOrPath, null, f.length().takeIf { it > 0L } ?: localFile.sizeBytes)
       }
 
-    return performUploadDispatch(
-      localPath = resolvedPath,
-      stagedFilePath = stagedPath,
-      displayName = localFile.name,
-      mimeType = localFile.mimeType,
-      sizeBytes = actualSize,
-      folderId = folderId,
-      driveType = driveType,
-      targetChatId = targetChatId,
-    )
+    val result =
+      performUploadDispatch(
+        localPath = resolvedPath,
+        stagedFilePath = stagedPath,
+        displayName = localFile.name,
+        mimeType = localFile.mimeType,
+        sizeBytes = actualSize,
+        folderId = folderId,
+        driveType = driveType,
+        targetChatId = targetChatId,
+      )
+    if (result is TdOperationResult.Failure) {
+      cleanupStagedFile(stagedPath)
+    }
+    return result
   }
 
   private suspend fun performUploadDispatch(

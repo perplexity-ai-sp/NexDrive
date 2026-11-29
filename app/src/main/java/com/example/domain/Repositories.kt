@@ -87,8 +87,11 @@ interface CloudRepository {
   suspend fun initializeTdLib()
   suspend fun saveCredentials(apiId: Int, apiHash: String): TdOperationResult<Unit>
   suspend fun submitPhoneNumber(phone: String): TdOperationResult<Unit>
+  suspend fun submitEmailAddress(email: String): TdOperationResult<Unit>
+  suspend fun submitEmailCode(code: String): TdOperationResult<Unit>
   suspend fun submitCode(code: String): TdOperationResult<Unit>
   suspend fun submitPassword(password: String): TdOperationResult<Unit>
+  suspend fun registerUser(firstName: String, lastName: String = ""): TdOperationResult<Unit>
   suspend fun logout(): TdOperationResult<Unit>
 
   suspend fun createCloudFolder(

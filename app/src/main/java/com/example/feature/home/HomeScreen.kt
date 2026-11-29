@@ -321,6 +321,21 @@ fun HomeScreen(
                 Text(text = stringResource(R.string.home_action_download), maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
+            if (state.isUploadingQuick) {
+              Spacer(modifier = Modifier.height(14.dp))
+              LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)),
+                color = MaterialTheme.colorScheme.onPrimary,
+                trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f),
+                strokeCap = StrokeCap.Round,
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = stringResource(R.string.cloud_uploading_progress),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+              )
+            }
           }
         }
       }

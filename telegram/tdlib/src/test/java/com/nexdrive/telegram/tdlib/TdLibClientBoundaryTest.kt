@@ -147,4 +147,39 @@ class TdLibClientBoundaryTest {
     assertTrue(listRes is TdOperationResult.Failure)
     assertTrue((listRes as TdOperationResult.Failure).requiresNativeLibrary)
   }
+
+  @Test
+  fun `inactive client with java bindings returns failure instead of silent success`() = runTest {
+    val bindingsLoader =
+      object : TdLibNativeLoader {
+        override fun inspectAndLoad() =
+          TdLibNativeStatus(
+            isLoaded = true,
+            hasJavaBindings = true,
+            libraryName = "tdjni",
+            supportedAbis = listOf("arm64-v8a"),
+          )
+      }
+    val boundary = DefaultTdLibClientBoundary(bindingsLoader)
+    boundary.initialize(
+      sessionRootDir = tempFolder.root,
+      credentials = TdApiCredentials(12345, "0123456789abcdef0123456789abcdef", TdCredentialSource.USER_INPUT),
+    )
+
+    val phoneRes = boundary.submitPhoneNumber("+8801344871624")
+    assertTrue(phoneRes is TdOperationResult.Failure)
+    assertEquals(503, (phoneRes as TdOperationResult.Failure).code)
+
+    val codeRes = boundary.submitAuthenticationCode("12345")
+    assertTrue(codeRes is TdOperationResult.Failure)
+    assertEquals(503, (codeRes as TdOperationResult.Failure).code)
+
+    val passRes = boundary.submitTwoStepPassword("secret")
+    assertTrue(passRes is TdOperationResult.Failure)
+    assertEquals(503, (passRes as TdOperationResult.Failure).code)
+
+    assertTrue(boundary.submitEmailAddress("invalid-email") is TdOperationResult.Failure)
+    assertTrue(boundary.submitEmailCode("12") is TdOperationResult.Failure)
+    assertTrue(boundary.registerUser("   ") is TdOperationResult.Failure)
+  }
 }

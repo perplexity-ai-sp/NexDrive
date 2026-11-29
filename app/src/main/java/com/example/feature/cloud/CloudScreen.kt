@@ -130,15 +130,17 @@ fun CloudScreen(
 
   val connectionLabel =
     when {
-      state.authState is TdAuthorizationState.Ready &&
-        (state.connectionState == TdConnectionState.READY || state.connectionState == TdConnectionState.UPDATING) ->
-        stringResource(R.string.cloud_status_ready)
-      state.connectionState == TdConnectionState.CONNECTING ||
-        state.connectionState == TdConnectionState.CONNECTING_TO_PROXY ||
-        state.connectionState == TdConnectionState.UPDATING ->
+      state.authState is TdAuthorizationState.Ready ->
+        when (state.connectionState) {
+          TdConnectionState.READY,
+          TdConnectionState.UPDATING -> stringResource(R.string.cloud_status_ready)
+          TdConnectionState.CONNECTING,
+          TdConnectionState.CONNECTING_TO_PROXY,
+          TdConnectionState.WAITING_FOR_NETWORK -> stringResource(R.string.cloud_status_connecting)
+          TdConnectionState.DISCONNECTED -> stringResource(R.string.cloud_status_disconnected)
+        }
+      state.authState is TdAuthorizationState.CheckingNativeLibrary || state.isSubmittingAuth ->
         stringResource(R.string.cloud_status_connecting)
-      state.connectionState == TdConnectionState.READY ->
-        stringResource(R.string.cloud_status_ready)
       else ->
         stringResource(R.string.cloud_status_disconnected)
     }
@@ -199,11 +201,7 @@ fun CloudScreen(
     )
   }
 
-  val showDriveContent =
-    state.authState is TdAuthorizationState.Ready ||
-      state.folders.isNotEmpty() ||
-      state.files.isNotEmpty() ||
-      state.transfers.isNotEmpty()
+  val showDriveContent = state.authState is TdAuthorizationState.Ready
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -219,12 +217,13 @@ fun CloudScreen(
     }
 
     state.feedbackMessage?.let { msg ->
+      val isAuthError = state.authState !is TdAuthorizationState.Ready
       item {
         Surface(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_feedback_banner"),
           shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          color = if (isAuthError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(1.dp, if (isAuthError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -233,11 +232,16 @@ fun CloudScreen(
             Text(
               text = msg,
               style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurface,
+              color = if (isAuthError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.weight(1f),
             )
             IconButton(onClick = viewModel::clearFeedback) {
-              Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cloud_close), modifier = Modifier.size(18.dp))
+              Icon(
+                Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.cloud_close),
+                tint = if (isAuthError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
+              )
             }
           }
         }
@@ -248,10 +252,14 @@ fun CloudScreen(
       item {
         TelegramConnectAuthSection(
           authState = state.authState,
+          isSubmitting = state.isSubmittingAuth,
           onBackToOnboarding = viewModel::backToOnboarding,
           onSubmitPhone = viewModel::submitPhone,
+          onSubmitEmail = viewModel::submitEmail,
+          onSubmitEmailCode = viewModel::submitEmailCode,
           onSubmitCode = viewModel::submitCode,
           onSubmitPassword = viewModel::submitPassword,
+          onRegisterUser = viewModel::registerUser,
           onLogout = viewModel::logout,
         )
       }

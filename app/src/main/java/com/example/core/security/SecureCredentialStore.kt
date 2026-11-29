@@ -82,8 +82,8 @@ class SecureCredentialStore(context: Context) {
   }
 
   private fun readBuildConfigFallback(): TdApiCredentials? {
-    val rawId = BuildConfig.TELEGRAM_API_ID.trim()
-    val rawHash = BuildConfig.TELEGRAM_API_HASH.trim()
+    val rawId = BuildConfig.TELEGRAM_API_ID.trim().trim('"').trim()
+    val rawHash = BuildConfig.TELEGRAM_API_HASH.trim().trim('"').trim()
     val parsedId = rawId.toIntOrNull() ?: 0
     val creds =
       TdApiCredentials(

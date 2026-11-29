@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,9 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -153,10 +157,14 @@ fun TelegramOnboardingView(
 @Composable
 fun TelegramConnectAuthSection(
   authState: TdAuthorizationState,
+  isSubmitting: Boolean = false,
   onBackToOnboarding: () -> Unit,
   onSubmitPhone: (String) -> Unit,
+  onSubmitEmail: (String) -> Unit = {},
+  onSubmitEmailCode: (String) -> Unit = {},
   onSubmitCode: (String) -> Unit,
   onSubmitPassword: (String) -> Unit,
+  onRegisterUser: (String, String) -> Unit = { _, _ -> },
   onLogout: () -> Unit,
 ) {
   var selectedCountryIso by rememberSaveable { mutableStateOf(CountryCodeCatalog.defaultCountry().isoCode) }
@@ -168,8 +176,13 @@ fun TelegramConnectAuthSection(
   var showCountryPicker by remember { mutableStateOf(false) }
 
   var phoneInput by rememberSaveable { mutableStateOf("") }
+  var emailInput by rememberSaveable { mutableStateOf("") }
+  var emailCodeInput by rememberSaveable { mutableStateOf("") }
   var codeInput by rememberSaveable { mutableStateOf("") }
   var passwordInput by rememberSaveable { mutableStateOf("") }
+  var firstNameInput by rememberSaveable { mutableStateOf("") }
+  var lastNameInput by rememberSaveable { mutableStateOf("") }
+  val focusManager = LocalFocusManager.current
 
   if (showCountryPicker) {
     CountryPickerBottomSheet(
@@ -220,9 +233,11 @@ fun TelegramConnectAuthSection(
         TelegramPhoneInputHero(
           selectedCountry = selectedCountry,
           phoneInput = phoneInput,
+          isSubmitting = isSubmitting,
           onPhoneChange = { phoneInput = it },
           onOpenCountryPicker = { showCountryPicker = true },
           onSendCode = {
+            focusManager.clearFocus()
             val formatted = CountryCodeCatalog.formatInternationalPhoneNumber(selectedCountry, phoneInput)
             onSubmitPhone(formatted)
           },
@@ -234,6 +249,86 @@ fun TelegramConnectAuthSection(
             title = stringResource(R.string.cloud_status_disconnected),
             description = authState.message,
           )
+        }
+      }
+
+      TdAuthorizationState.WaitingEmailAddress -> {
+        TelegramAuthHeaderBadge(
+          title = stringResource(R.string.cloud_email_title),
+          subtitle = stringResource(R.string.cloud_email_subtitle),
+        )
+        NexDriveCard(modifier = Modifier.fillMaxWidth()) {
+          OutlinedTextField(
+            value = emailInput,
+            onValueChange = { emailInput = it },
+            label = { Text(stringResource(R.string.cloud_email_label)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+              focusManager.clearFocus()
+              if (emailInput.contains("@") && !isSubmitting) onSubmitEmail(emailInput)
+            }),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("cloud_email_input"),
+          )
+          Spacer(modifier = Modifier.height(14.dp))
+          Button(
+            onClick = {
+              focusManager.clearFocus()
+              onSubmitEmail(emailInput)
+            },
+            enabled = emailInput.contains("@") && !isSubmitting,
+            shape = RoundedCornerShape(99.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize().testTag("cloud_email_submit_button"),
+          ) {
+            if (isSubmitting) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(stringResource(R.string.cloud_verifying))
+            } else {
+              Text(stringResource(R.string.cloud_email_submit))
+            }
+          }
+        }
+      }
+
+      is TdAuthorizationState.WaitingEmailCode -> {
+        TelegramAuthHeaderBadge(
+          title = stringResource(R.string.cloud_email_code_title),
+          subtitle = stringResource(R.string.cloud_email_code_subtitle, authState.emailPattern.ifBlank { "email" }),
+        )
+        NexDriveCard(modifier = Modifier.fillMaxWidth()) {
+          OutlinedTextField(
+            value = emailCodeInput,
+            onValueChange = { emailCodeInput = it.filter { ch -> ch.isDigit() } },
+            label = { Text(stringResource(R.string.cloud_code_label)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+              focusManager.clearFocus()
+              if (emailCodeInput.length >= 4 && !isSubmitting) onSubmitEmailCode(emailCodeInput)
+            }),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("cloud_email_code_input"),
+          )
+          Spacer(modifier = Modifier.height(14.dp))
+          Button(
+            onClick = {
+              focusManager.clearFocus()
+              onSubmitEmailCode(emailCodeInput)
+            },
+            enabled = emailCodeInput.length >= 4 && !isSubmitting,
+            shape = RoundedCornerShape(99.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize().testTag("cloud_email_code_verify_button"),
+          ) {
+            if (isSubmitting) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(stringResource(R.string.cloud_verifying))
+            } else {
+              Text(stringResource(R.string.cloud_verify_code))
+            }
+          }
         }
       }
 
@@ -249,19 +344,32 @@ fun TelegramConnectAuthSection(
             value = codeInput,
             onValueChange = { codeInput = it.filter { ch -> ch.isDigit() } },
             label = { Text(stringResource(R.string.cloud_code_label)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+              focusManager.clearFocus()
+              if (codeInput.length >= 4 && !isSubmitting) onSubmitCode(codeInput)
+            }),
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().testTag("cloud_code_input"),
           )
           Spacer(modifier = Modifier.height(14.dp))
           Button(
-            onClick = { onSubmitCode(codeInput) },
-            enabled = codeInput.length >= 4,
+            onClick = {
+              focusManager.clearFocus()
+              onSubmitCode(codeInput)
+            },
+            enabled = codeInput.length >= 4 && !isSubmitting,
             shape = RoundedCornerShape(99.dp),
-            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize(),
+            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize().testTag("cloud_verify_code_button"),
           ) {
-            Text(stringResource(R.string.cloud_verify_code))
+            if (isSubmitting) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(stringResource(R.string.cloud_verifying))
+            } else {
+              Text(stringResource(R.string.cloud_verify_code))
+            }
           }
         }
       }
@@ -277,18 +385,82 @@ fun TelegramConnectAuthSection(
             onValueChange = { passwordInput = it },
             label = { Text(stringResource(R.string.cloud_password_label)) },
             visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+              focusManager.clearFocus()
+              if (passwordInput.isNotEmpty() && !isSubmitting) onSubmitPassword(passwordInput)
+            }),
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().testTag("cloud_password_input"),
           )
           Spacer(modifier = Modifier.height(14.dp))
           Button(
-            onClick = { onSubmitPassword(passwordInput) },
-            enabled = passwordInput.isNotEmpty(),
+            onClick = {
+              focusManager.clearFocus()
+              onSubmitPassword(passwordInput)
+            },
+            enabled = passwordInput.isNotEmpty() && !isSubmitting,
             shape = RoundedCornerShape(99.dp),
-            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize(),
+            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize().testTag("cloud_verify_password_button"),
           ) {
-            Text(stringResource(R.string.cloud_verify_password))
+            if (isSubmitting) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(stringResource(R.string.cloud_verifying))
+            } else {
+              Text(stringResource(R.string.cloud_verify_password))
+            }
+          }
+        }
+      }
+
+      TdAuthorizationState.WaitingRegistration -> {
+        TelegramAuthHeaderBadge(
+          title = stringResource(R.string.cloud_register_title),
+          subtitle = stringResource(R.string.cloud_register_subtitle),
+        )
+        NexDriveCard(modifier = Modifier.fillMaxWidth()) {
+          OutlinedTextField(
+            value = firstNameInput,
+            onValueChange = { firstNameInput = it },
+            label = { Text(stringResource(R.string.cloud_register_first_name)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("cloud_register_first_name_input"),
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          OutlinedTextField(
+            value = lastNameInput,
+            onValueChange = { lastNameInput = it },
+            label = { Text(stringResource(R.string.cloud_register_last_name)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+              focusManager.clearFocus()
+              if (firstNameInput.isNotBlank() && !isSubmitting) onRegisterUser(firstNameInput, lastNameInput)
+            }),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("cloud_register_last_name_input"),
+          )
+          Spacer(modifier = Modifier.height(14.dp))
+          Button(
+            onClick = {
+              focusManager.clearFocus()
+              onRegisterUser(firstNameInput, lastNameInput)
+            },
+            enabled = firstNameInput.isNotBlank() && !isSubmitting,
+            shape = RoundedCornerShape(99.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).minimumInteractiveComponentSize().testTag("cloud_register_submit_button"),
+          ) {
+            if (isSubmitting) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(stringResource(R.string.cloud_verifying))
+            } else {
+              Text(stringResource(R.string.cloud_register_submit))
+            }
           }
         }
       }
@@ -364,6 +536,7 @@ private fun TelegramAuthHeaderBadge(
 private fun TelegramPhoneInputHero(
   selectedCountry: CountryDialCode,
   phoneInput: String,
+  isSubmitting: Boolean,
   onPhoneChange: (String) -> Unit,
   onOpenCountryPicker: () -> Unit,
   onSendCode: () -> Unit,
@@ -419,7 +592,10 @@ private fun TelegramPhoneInputHero(
         onValueChange = onPhoneChange,
         label = { Text(stringResource(R.string.cloud_phone_field_label)) },
         placeholder = { Text(selectedCountry.sampleHint) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+          if (hasDigits && !isSubmitting) onSendCode()
+        }),
         singleLine = true,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.weight(1f).testTag("cloud_phone_input"),
@@ -436,7 +612,7 @@ private fun TelegramPhoneInputHero(
 
     Button(
       onClick = onSendCode,
-      enabled = hasDigits,
+      enabled = hasDigits && !isSubmitting,
       shape = RoundedCornerShape(99.dp),
       colors =
         ButtonDefaults.buttonColors(
@@ -451,10 +627,23 @@ private fun TelegramPhoneInputHero(
           .minimumInteractiveComponentSize()
           .testTag("cloud_send_code_button"),
     ) {
-      Text(
-        text = stringResource(R.string.cloud_send_code_btn),
-        style = MaterialTheme.typography.titleMedium,
-      )
+      if (isSubmitting) {
+        CircularProgressIndicator(
+          modifier = Modifier.size(18.dp),
+          strokeWidth = 2.dp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+          text = stringResource(R.string.cloud_sending_code),
+          style = MaterialTheme.typography.titleMedium,
+        )
+      } else {
+        Text(
+          text = stringResource(R.string.cloud_send_code_btn),
+          style = MaterialTheme.typography.titleMedium,
+        )
+      }
     }
   }
 }

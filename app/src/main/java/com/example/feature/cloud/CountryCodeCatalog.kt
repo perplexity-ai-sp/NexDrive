@@ -234,7 +234,7 @@ object CountryCodeCatalog {
     rawPhoneInput: String,
   ): String {
     val cleaned = rawPhoneInput.trim().filter { it.isDigit() || it == '+' }
-    if (cleaned.startsWith("+")) return cleaned
+    if (cleaned.startsWith("+")) return "+" + cleaned.drop(1).filter { it.isDigit() }
     val digitsOnly = cleaned.filter { it.isDigit() }
     if (digitsOnly.isEmpty()) return ""
     val dialDigits = country.dialCode.removePrefix("+")

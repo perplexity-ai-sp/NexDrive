@@ -370,4 +370,17 @@
     <string name="cloud_file_download_cd">Download from Telegram</string>
     <string name="home_quick_upload_title">Upload to Telegram Cloud</string>
     <string name="home_quick_upload_open_cloud">Open Cloud Drive &amp; Folders</string>
+    <string name="cloud_sending_code">Sending code…</string>
+    <string name="cloud_verifying">Verifying…</string>
+    <string name="cloud_email_title">Verify Email</string>
+    <string name="cloud_email_subtitle">Telegram requires an email address to protect your login.</string>
+    <string name="cloud_email_label">Email address</string>
+    <string name="cloud_email_submit">Continue</string>
+    <string name="cloud_email_code_title">Email Verification Code</string>
+    <string name="cloud_email_code_subtitle">Enter the code sent to %1$s.</string>
+    <string name="cloud_register_title">Complete Profile</string>
+    <string name="cloud_register_subtitle">Enter your name to finish creating your Telegram account.</string>
+    <string name="cloud_register_first_name">First name</string>
+    <string name="cloud_register_last_name">Last name (optional)</string>
+    <string name="cloud_register_submit">Create Account</string>
 </resources>

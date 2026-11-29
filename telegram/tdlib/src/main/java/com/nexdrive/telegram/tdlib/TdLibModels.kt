@@ -20,6 +20,13 @@ sealed interface TdAuthorizationState {
     val apiIdMasked: String,
   ) : TdAuthorizationState
 
+  data object WaitingEmailAddress : TdAuthorizationState
+
+  data class WaitingEmailCode(
+    val emailPattern: String,
+    val codeLength: Int = 6,
+  ) : TdAuthorizationState
+
   data class WaitingCode(
     val phoneNumberMasked: String,
     val codeLength: Int = 5,
@@ -28,6 +35,8 @@ sealed interface TdAuthorizationState {
   data class WaitingPassword(
     val passwordHint: String,
   ) : TdAuthorizationState
+
+  data object WaitingRegistration : TdAuthorizationState
 
   data class Ready(
     val userId: Long,

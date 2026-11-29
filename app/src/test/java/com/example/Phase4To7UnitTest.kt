@@ -169,6 +169,8 @@ class Phase4To7UnitTest {
     val jp = CountryCodeCatalog.allCountries.first { it.isoCode == "JP" }
 
     assertEquals("+8801712345678", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "01712 345678"))
+    assertEquals("+8801344871624", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "1344871624"))
+    assertEquals("+8801344871624", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "+880+1344871624"))
     assertEquals("+8801712345678", CountryCodeCatalog.formatInternationalPhoneNumber(bd, "8801712345678"))
     assertEquals("+12025550143", CountryCodeCatalog.formatInternationalPhoneNumber(us, "(202) 555-0143"))
     assertEquals("+819012345678", CountryCodeCatalog.formatInternationalPhoneNumber(jp, "090 1234 5678"))

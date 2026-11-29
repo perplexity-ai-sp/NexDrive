@@ -36,9 +36,15 @@ interface TdLibClientBoundary {
 
   suspend fun submitPhoneNumber(phoneNumber: String): TdOperationResult<Unit>
 
+  suspend fun submitEmailAddress(email: String): TdOperationResult<Unit>
+
+  suspend fun submitEmailCode(code: String): TdOperationResult<Unit>
+
   suspend fun submitAuthenticationCode(code: String): TdOperationResult<Unit>
 
   suspend fun submitTwoStepPassword(password: String): TdOperationResult<Unit>
+
+  suspend fun registerUser(firstName: String, lastName: String = ""): TdOperationResult<Unit>
 
   suspend fun createPrivateChannel(
     title: String,
@@ -177,7 +183,12 @@ class DefaultTdLibClientBoundary(
               onUploadProgress = { _uploadProgressEvents.tryEmit(it) },
               onMessageSendResult = { _messageSendEvents.tryEmit(it) },
               onError = { err ->
-                if (_authorizationState.value !is TdAuthorizationState.Ready) {
+                val current = _authorizationState.value
+                if (current is TdAuthorizationState.CheckingNativeLibrary ||
+                  current is TdAuthorizationState.WaitingPhoneNumber ||
+                  current is TdAuthorizationState.Closed ||
+                  current is TdAuthorizationState.Error
+                ) {
                   _authorizationState.value = TdAuthorizationState.Error(err)
                 }
                 _diagnostics.value = _diagnostics.value.copy(lastEventSummary = "TDLib notice: $err")
@@ -247,6 +258,17 @@ class DefaultTdLibClientBoundary(
     return TdOperationResult.Success(Unit)
   }
 
+  private suspend fun ensureClientStartedForAction(): TdLibNativeStatus {
+    val status = withContext(Dispatchers.IO) { nativeLoader.inspectAndLoad() }
+    if (status.isLoaded && status.hasJavaBindings && !jniDispatcher.isClientActive) {
+      sessionRoot?.let { root ->
+        initialize(root, activeCredentials)
+      }
+      return withContext(Dispatchers.IO) { nativeLoader.inspectAndLoad() }
+    }
+    return status
+  }
+
   override suspend fun submitPhoneNumber(phoneNumber: String): TdOperationResult<Unit> {
     val sanitized = phoneNumber.trim()
     if (!sanitized.startsWith("+") || sanitized.count { it.isDigit() } < 7) {
@@ -255,7 +277,13 @@ class DefaultTdLibClientBoundary(
         message = "Phone number must be in international format (e.g. +8801XXXXXXXXX)",
       )
     }
-    val nativeStatus = withContext(Dispatchers.IO) { nativeLoader.inspectAndLoad() }
+    if (activeCredentials?.isValid != true) {
+      return TdOperationResult.Failure(
+        code = 401,
+        message = "Telegram api_id and api_hash must be configured first",
+      )
+    }
+    val nativeStatus = ensureClientStartedForAction()
     if (!nativeStatus.isLoaded) {
       return TdOperationResult.Failure(
         code = 503,
@@ -263,17 +291,17 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = true,
       )
     }
-    if (activeCredentials?.isValid != true) {
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
       return TdOperationResult.Failure(
-        code = 401,
-        message = "Telegram api_id and api_hash must be configured first",
+        code = 503,
+        message = "Telegram client is not ready yet. Please try again.",
+        requiresNativeLibrary = true,
       )
     }
     if (jniDispatcher.isClientActive) {
-      var dispatchError: String? = null
-      jniDispatcher.sendPhoneNumber(sanitized) { dispatchError = it }
-      if (dispatchError != null) {
-        return TdOperationResult.Failure(code = 500, message = dispatchError!!)
+      val dispatchResult = withContext(Dispatchers.IO) { jniDispatcher.sendPhoneNumber(sanitized) }
+      if (dispatchResult is TdOperationResult.Failure) {
+        return dispatchResult
       }
     }
     updateDiagnostics(
@@ -287,6 +315,52 @@ class DefaultTdLibClientBoundary(
     return TdOperationResult.Success(Unit)
   }
 
+  override suspend fun submitEmailAddress(email: String): TdOperationResult<Unit> {
+    val cleanEmail = email.trim()
+    if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+      return TdOperationResult.Failure(code = 400, message = "Enter a valid email address")
+    }
+    val nativeStatus = ensureClientStartedForAction()
+    if (!nativeStatus.isLoaded) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram service is not available",
+        requiresNativeLibrary = true,
+      )
+    }
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(code = 503, message = "Telegram client is not ready yet. Please try again.")
+    }
+    return if (jniDispatcher.isClientActive) {
+      withContext(Dispatchers.IO) { jniDispatcher.sendEmailAddress(cleanEmail) }
+    } else {
+      TdOperationResult.Success(Unit)
+    }
+  }
+
+  override suspend fun submitEmailCode(code: String): TdOperationResult<Unit> {
+    val cleanCode = code.trim()
+    if (cleanCode.length < 4) {
+      return TdOperationResult.Failure(code = 400, message = "Enter the verification code sent to your email")
+    }
+    val nativeStatus = ensureClientStartedForAction()
+    if (!nativeStatus.isLoaded) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram service is not available",
+        requiresNativeLibrary = true,
+      )
+    }
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(code = 503, message = "Telegram client is not ready yet. Please try again.")
+    }
+    return if (jniDispatcher.isClientActive) {
+      withContext(Dispatchers.IO) { jniDispatcher.sendEmailCode(cleanCode) }
+    } else {
+      TdOperationResult.Success(Unit)
+    }
+  }
+
   override suspend fun submitAuthenticationCode(code: String): TdOperationResult<Unit> {
     val digits = code.trim()
     if (digits.length < 4 || !digits.all { it.isDigit() }) {
@@ -295,7 +369,7 @@ class DefaultTdLibClientBoundary(
         message = "Verification code must contain numeric digits",
       )
     }
-    val nativeStatus = withContext(Dispatchers.IO) { nativeLoader.inspectAndLoad() }
+    val nativeStatus = ensureClientStartedForAction()
     if (!nativeStatus.isLoaded) {
       return TdOperationResult.Failure(
         code = 503,
@@ -303,14 +377,18 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = true,
       )
     }
-    if (jniDispatcher.isClientActive) {
-      var dispatchError: String? = null
-      jniDispatcher.sendAuthCode(digits) { dispatchError = it }
-      if (dispatchError != null) {
-        return TdOperationResult.Failure(code = 400, message = dispatchError!!)
-      }
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram client is not ready yet. Please try again.",
+        requiresNativeLibrary = true,
+      )
     }
-    return TdOperationResult.Success(Unit)
+    return if (jniDispatcher.isClientActive) {
+      withContext(Dispatchers.IO) { jniDispatcher.sendAuthCode(digits) }
+    } else {
+      TdOperationResult.Success(Unit)
+    }
   }
 
   override suspend fun submitTwoStepPassword(password: String): TdOperationResult<Unit> {
@@ -320,7 +398,7 @@ class DefaultTdLibClientBoundary(
         message = "Two-step verification password cannot be empty",
       )
     }
-    val nativeStatus = withContext(Dispatchers.IO) { nativeLoader.inspectAndLoad() }
+    val nativeStatus = ensureClientStartedForAction()
     if (!nativeStatus.isLoaded) {
       return TdOperationResult.Failure(
         code = 503,
@@ -328,14 +406,41 @@ class DefaultTdLibClientBoundary(
         requiresNativeLibrary = true,
       )
     }
-    if (jniDispatcher.isClientActive) {
-      var dispatchError: String? = null
-      jniDispatcher.sendPassword(password) { dispatchError = it }
-      if (dispatchError != null) {
-        return TdOperationResult.Failure(code = 401, message = dispatchError!!)
-      }
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram client is not ready yet. Please try again.",
+        requiresNativeLibrary = true,
+      )
     }
-    return TdOperationResult.Success(Unit)
+    return if (jniDispatcher.isClientActive) {
+      withContext(Dispatchers.IO) { jniDispatcher.sendPassword(password) }
+    } else {
+      TdOperationResult.Success(Unit)
+    }
+  }
+
+  override suspend fun registerUser(firstName: String, lastName: String): TdOperationResult<Unit> {
+    val cleanFirst = firstName.trim()
+    if (cleanFirst.isEmpty()) {
+      return TdOperationResult.Failure(code = 400, message = "First name is required")
+    }
+    val nativeStatus = ensureClientStartedForAction()
+    if (!nativeStatus.isLoaded) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "Telegram service is not available",
+        requiresNativeLibrary = true,
+      )
+    }
+    if (nativeStatus.hasJavaBindings && !jniDispatcher.isClientActive) {
+      return TdOperationResult.Failure(code = 503, message = "Telegram client is not ready yet. Please try again.")
+    }
+    return if (jniDispatcher.isClientActive) {
+      withContext(Dispatchers.IO) { jniDispatcher.registerUser(cleanFirst, lastName.trim()) }
+    } else {
+      TdOperationResult.Success(Unit)
+    }
   }
 
   override suspend fun createPrivateChannel(
@@ -428,43 +533,49 @@ class DefaultTdLibClientBoundary(
       jniDispatcher.downloadFile(request)
     }
 
-  override suspend fun logout(): TdOperationResult<Unit> =
-    withContext(Dispatchers.IO) {
-      if (jniDispatcher.isClientActive) {
-        jniDispatcher.sendLogout {}
-      }
-      sessionRoot?.let { root ->
-        File(root, "tdlib_db").deleteRecursively()
-        File(root, "tdlib_files").deleteRecursively()
-        ensureSessionDirectories(root)
-      }
-      _connectionState.value = TdConnectionState.DISCONNECTED
-      val nativeStatus = nativeLoader.inspectAndLoad()
-      _authorizationState.value =
-        if (!nativeStatus.isLoaded) {
-          TdAuthorizationState.MissingNativeBinary(
-            libraryName = "lib${nativeStatus.libraryName}.so",
-            supportedAbis = nativeStatus.supportedAbis,
-            failureReason = nativeStatus.errorMessage ?: "TDLib native binary unavailable",
-          )
-        } else if (activeCredentials?.isValid == true) {
-          TdAuthorizationState.WaitingPhoneNumber(
-            credentialSource = activeCredentials!!.source,
-            apiIdMasked = activeCredentials!!.maskedApiId(),
-          )
-        } else {
-          TdAuthorizationState.WaitingCredentials
+  override suspend fun logout(): TdOperationResult<Unit> {
+    val nativeStatus =
+      withContext(Dispatchers.IO) {
+        if (jniDispatcher.isClientActive) {
+          jniDispatcher.sendLogoutAwait()
         }
-      updateDiagnostics(
-        nativeStatus = nativeStatus,
-        credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
-        sessionPath = sessionRoot?.absolutePath.orEmpty(),
-        hasSessionDb = false,
-        connection = TdConnectionState.DISCONNECTED,
-        summary = "Cleared local TDLib session directories",
-      )
-      TdOperationResult.Success(Unit)
+        sessionRoot?.let { root ->
+          File(root, "tdlib_db").deleteRecursively()
+          File(root, "tdlib_files").deleteRecursively()
+          ensureSessionDirectories(root)
+        }
+        _connectionState.value = TdConnectionState.DISCONNECTED
+        val status = nativeLoader.inspectAndLoad()
+        _authorizationState.value =
+          if (!status.isLoaded) {
+            TdAuthorizationState.MissingNativeBinary(
+              libraryName = "lib${status.libraryName}.so",
+              supportedAbis = status.supportedAbis,
+              failureReason = status.errorMessage ?: "TDLib native binary unavailable",
+            )
+          } else if (activeCredentials?.isValid == true) {
+            TdAuthorizationState.WaitingPhoneNumber(
+              credentialSource = activeCredentials!!.source,
+              apiIdMasked = activeCredentials!!.maskedApiId(),
+            )
+          } else {
+            TdAuthorizationState.WaitingCredentials
+          }
+        updateDiagnostics(
+          nativeStatus = status,
+          credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
+          sessionPath = sessionRoot?.absolutePath.orEmpty(),
+          hasSessionDb = false,
+          connection = TdConnectionState.DISCONNECTED,
+          summary = "Cleared local TDLib session directories",
+        )
+        status
+      }
+    if (nativeStatus.isLoaded && nativeStatus.hasJavaBindings && activeCredentials?.isValid == true) {
+      sessionRoot?.let { initialize(it, activeCredentials) }
     }
+    return TdOperationResult.Success(Unit)
+  }
 
   private fun ensureSessionDirectories(root: File) {
     File(root, "tdlib_db").mkdirs()

@@ -48,6 +48,7 @@ data class CloudUiState(
   val availableChannels: List<TdChannelInfo> = emptyList(),
   val isLoadingChannels: Boolean = false,
   val isUploading: Boolean = false,
+  val isSubmittingAuth: Boolean = false,
   val currentFolderId: String? = null,
   val breadcrumbs: List<CloudFolderNode> = emptyList(),
   val authState: TdAuthorizationState = TdAuthorizationState.CheckingNativeLibrary,
@@ -80,6 +81,7 @@ class CloudViewModel(
   private val availableChannelsState = MutableStateFlow<List<TdChannelInfo>>(emptyList())
   private val loadingChannelsState = MutableStateFlow(false)
   private val uploadingState = MutableStateFlow(false)
+  private val submittingAuthState = MutableStateFlow(false)
 
   private val foldersFlow =
     preferencesRepository.preferences.flatMapLatest { prefs ->
@@ -122,9 +124,11 @@ class CloudViewModel(
           filesFlow,
           cloudRepository.observeTransfers(),
           availableChannelsState,
-          combine(loadingChannelsState, uploadingState) { loadingCh, uploading -> loadingCh to uploading },
+          combine(loadingChannelsState, uploadingState, submittingAuthState) { loadingCh, uploading, submittingAuth ->
+            UiFlags(loadingCh, uploading, submittingAuth)
+          },
         ) { folders, files, transfers, channels, flags ->
-          DataSlice(folders, files, transfers, channels, flags.first, flags.second)
+          DataSlice(folders, files, transfers, channels, flags.isLoadingChannels, flags.isUploading, flags.isSubmittingAuth)
         },
       ) { navArgs, statusArgs, dataArgs ->
         val (requestedStage, prefs, currentFolderId, sortPair, categoryFilter) = navArgs
@@ -135,7 +139,10 @@ class CloudViewModel(
           if (
             auth is TdAuthorizationState.Ready ||
               auth is TdAuthorizationState.WaitingCode ||
-              auth is TdAuthorizationState.WaitingPassword
+              auth is TdAuthorizationState.WaitingPassword ||
+              auth is TdAuthorizationState.WaitingEmailAddress ||
+              auth is TdAuthorizationState.WaitingEmailCode ||
+              auth is TdAuthorizationState.WaitingRegistration
           ) {
             CloudViewStage.AUTH_FLOW
           } else {
@@ -172,6 +179,7 @@ class CloudViewModel(
           availableChannels = dataArgs.channels,
           isLoadingChannels = dataArgs.isLoadingChannels,
           isUploading = dataArgs.isUploading,
+          isSubmittingAuth = dataArgs.isSubmittingAuth,
           currentFolderId = currentFolderId,
           breadcrumbs = breadcrumbs,
           authState = auth,
@@ -443,28 +451,97 @@ class CloudViewModel(
   }
 
   fun submitPhone(phone: String) {
+    if (submittingAuthState.value) return
     viewModelScope.launch {
-      when (val res = cloudRepository.submitPhoneNumber(phone)) {
-        is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.submitPhoneNumber(phone)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
+      }
+    }
+  }
+
+  fun submitEmail(email: String) {
+    if (submittingAuthState.value) return
+    viewModelScope.launch {
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.submitEmailAddress(email)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
+      }
+    }
+  }
+
+  fun submitEmailCode(code: String) {
+    if (submittingAuthState.value) return
+    viewModelScope.launch {
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.submitEmailCode(code)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
       }
     }
   }
 
   fun submitCode(code: String) {
+    if (submittingAuthState.value) return
     viewModelScope.launch {
-      when (val res = cloudRepository.submitCode(code)) {
-        is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.submitCode(code)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
       }
     }
   }
 
   fun submitPassword(password: String) {
+    if (submittingAuthState.value) return
     viewModelScope.launch {
-      when (val res = cloudRepository.submitPassword(password)) {
-        is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.submitPassword(password)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
+      }
+    }
+  }
+
+  fun registerUser(firstName: String, lastName: String) {
+    if (submittingAuthState.value) return
+    viewModelScope.launch {
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.registerUser(firstName, lastName)) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = res.message
+        }
+      } finally {
+        submittingAuthState.value = false
       }
     }
   }
@@ -502,6 +579,12 @@ class CloudViewModel(
     val e: E,
   )
 
+  private data class UiFlags(
+    val isLoadingChannels: Boolean,
+    val isUploading: Boolean,
+    val isSubmittingAuth: Boolean,
+  )
+
   private data class DataSlice(
     val folders: List<CloudFolderNode>,
     val files: List<CloudFileItem>,
@@ -509,6 +592,7 @@ class CloudViewModel(
     val channels: List<TdChannelInfo>,
     val isLoadingChannels: Boolean,
     val isUploading: Boolean,
+    val isSubmittingAuth: Boolean,
   )
 
   class Factory(
