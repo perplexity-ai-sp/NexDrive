@@ -114,7 +114,14 @@ fun NexDriveShell(container: AppContainer) {
   var pendingFilesCategory by remember { mutableStateOf<FileCategory?>(null) }
 
   val homeViewModel: HomeViewModel =
-    viewModel(factory = HomeViewModel.Factory(container.storageRepository, container.cloudRepository))
+    viewModel(
+      factory =
+        HomeViewModel.Factory(
+          container.storageRepository,
+          container.cloudRepository,
+          container.preferencesRepository,
+        ),
+    )
   val filesViewModel: FilesViewModel =
     viewModel(
       factory =
@@ -125,7 +132,15 @@ fun NexDriveShell(container: AppContainer) {
         ),
     )
   val cloudViewModel: CloudViewModel =
-    viewModel(factory = CloudViewModel.Factory(container.cloudRepository))
+    viewModel(
+      factory =
+        CloudViewModel.Factory(
+          cloudRepository = container.cloudRepository,
+          preferencesRepository = container.preferencesRepository,
+          storageRepository = container.storageRepository,
+          downloadsDirPath = container.storageInspector.workspaceRootDir.resolve("Downloads").absolutePath,
+        ),
+    )
   val searchViewModel: SearchViewModel =
     viewModel(factory = SearchViewModel.Factory(container.searchRepository, container.storageRepository))
   val toolsViewModel: ToolsViewModel =

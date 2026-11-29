@@ -280,6 +280,7 @@ fun AppLockOverlay(
       title = bioTitle,
       subtitle = bioSubtitle,
       negativeButtonText = bioCancel,
+      activityContext = context,
       onSuccess = onUnlocked,
       onError = { msg -> errorText = msg },
     )

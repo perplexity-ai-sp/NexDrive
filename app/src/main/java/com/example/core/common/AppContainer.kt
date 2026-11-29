@@ -55,6 +55,7 @@ class AppContainer(context: Context) {
       database = database,
       credentialStore = credentialStore,
       tdLibBoundary = tdLibBoundary,
+      preferencesRepository = preferencesRepository,
       logger = diagnosticLogger,
     )
   }

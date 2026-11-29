@@ -357,4 +357,26 @@
     <string name="cloud_select_country">দেশ নির্বাচন করুন</string>
     <string name="cloud_search_country">দেশ বা কোড খুঁজুন…</string>
     <string name="cloud_code_sent_hint">আপনার টেলিগ্রাম অ্যাপে পাঠানো লগইন কোডটি লিখুন।</string>
+
+    <!-- Cloud Uploads, Private Channels & Downloads -->
+    <string name="cloud_upload_photos_videos">ছবি / ভিডিও</string>
+    <string name="cloud_upload_files">ফাইল আপলোড</string>
+    <string name="cloud_upload_queued_count">%1$dটি ফাইল টেলিগ্রাম ক্লাউডে আপলোড হয়েছে</string>
+    <string name="cloud_uploading_progress">টেলিগ্রামে আপলোড হচ্ছে…</string>
+    <string name="cloud_download_started">%1$s ডাউনলোডস ফোল্ডারে সেভ হয়েছে</string>
+    <string name="cloud_dest_saved_messages_info">সংরক্ষণের স্থান: Telegram → Saved Messages (অরিজিনাল কোয়ালিটি ফাইল)</string>
+    <string name="cloud_dest_channel_linked_info">সংরক্ষণের স্থান প্রাইভেট চ্যানেল: %1$s</string>
+    <string name="cloud_dest_channel_none_info">এখনো কোনো প্রাইভেট ক্লাউড চ্যানেল যুক্ত করা হয়নি। নিচে তৈরি বা বাছাই করুন।</string>
+    <string name="cloud_channel_create_btn">চ্যানেল তৈরি</string>
+    <string name="cloud_channel_select_btn">চ্যানেল বাছাই</string>
+    <string name="cloud_channel_create_title">প্রাইভেট ক্লাউড চ্যানেল তৈরি করুন</string>
+    <string name="cloud_channel_name_hint">চ্যানেলের নাম (যেমন NexDrive Cloud)</string>
+    <string name="cloud_channel_create_desc">Saved Messages থেকে আলাদাভাবে ফাইল সংরক্ষণের জন্য আপনার অ্যাকাউন্টে একটি নতুন প্রাইভেট টেলিগ্রাম চ্যানেল তৈরি করবে।</string>
+    <string name="cloud_channel_created_msg">প্রাইভেট চ্যানেল যুক্ত হয়েছে: %1$s</string>
+    <string name="cloud_channel_selected_msg">সক্রিয় চ্যানেল: %1$s</string>
+    <string name="cloud_channel_picker_title">টেলিগ্রাম চ্যানেল বাছাই করুন</string>
+    <string name="cloud_channel_picker_empty">কোনো টেলিগ্রাম চ্যানেল পাওয়া যায়নি। আগে একটি নতুন প্রাইভেট চ্যানেল তৈরি করুন।</string>
+    <string name="cloud_file_download_cd">টেলিগ্রাম থেকে ডাউনলোড</string>
+    <string name="home_quick_upload_title">টেলিগ্রাম ক্লাউডে আপলোড</string>
+    <string name="home_quick_upload_open_cloud">ক্লাউড ড্রাইভ ও ফোল্ডার খুলুন</string>
 </resources>

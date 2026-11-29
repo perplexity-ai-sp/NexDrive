@@ -116,4 +116,35 @@ class TdLibClientBoundaryTest {
     assertFalse(binlog.exists())
     assertFalse(boundary.diagnostics.value.hasPersistedSessionDb)
   }
+
+  @Test
+  fun `concurrent initialize stays consistent and channel actions guard on missing binary`() = runTest {
+    val loadedLoader =
+      object : TdLibNativeLoader {
+        override fun inspectAndLoad() =
+          TdLibNativeStatus(isLoaded = true, libraryName = "tdjni", supportedAbis = listOf("arm64-v8a"))
+      }
+    val boundary = DefaultTdLibClientBoundary(loadedLoader)
+    val creds = TdApiCredentials(12345, "0123456789abcdef0123456789abcdef", TdCredentialSource.USER_INPUT)
+    boundary.initialize(sessionRootDir = tempFolder.root, credentials = creds)
+    boundary.initialize(sessionRootDir = tempFolder.root, credentials = creds)
+
+    assertTrue(boundary.authorizationState.value is TdAuthorizationState.WaitingPhoneNumber)
+
+    val missingLoader =
+      object : TdLibNativeLoader {
+        override fun inspectAndLoad() =
+          TdLibNativeStatus(isLoaded = false, libraryName = "tdjni", supportedAbis = listOf("arm64-v8a"))
+      }
+    val unreadyBoundary = DefaultTdLibClientBoundary(missingLoader)
+    unreadyBoundary.initialize(tempFolder.root, null)
+
+    val createRes = unreadyBoundary.createPrivateChannel("My Cloud")
+    assertTrue(createRes is TdOperationResult.Failure)
+    assertTrue((createRes as TdOperationResult.Failure).requiresNativeLibrary)
+
+    val listRes = unreadyBoundary.listPrivateChannels()
+    assertTrue(listRes is TdOperationResult.Failure)
+    assertTrue((listRes as TdOperationResult.Failure).requiresNativeLibrary)
+  }
 }

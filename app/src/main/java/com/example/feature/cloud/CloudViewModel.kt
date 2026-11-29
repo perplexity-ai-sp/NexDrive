@@ -1,5 +1,6 @@
 package com.example.feature.cloud
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,20 +9,25 @@ import com.example.domain.CloudFolderNode
 import com.example.domain.CloudRepository
 import com.example.domain.CloudSyncInfo
 import com.example.domain.FileCategory
+import com.example.domain.PreferencesRepository
 import com.example.domain.SortDirection
 import com.example.domain.SortField
+import com.example.domain.StorageRepository
 import com.example.domain.TransferTaskItem
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
+import com.nexdrive.telegram.tdlib.TdChannelInfo
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdCredentialSource
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,6 +41,11 @@ enum class CloudViewStage {
 data class CloudUiState(
   val stage: CloudViewStage = CloudViewStage.ONBOARDING,
   val activeDrive: TdLogicalDriveType = TdLogicalDriveType.SAVED_MESSAGES,
+  val privateChannelChatId: Long = 0L,
+  val privateChannelTitle: String = "",
+  val availableChannels: List<TdChannelInfo> = emptyList(),
+  val isLoadingChannels: Boolean = false,
+  val isUploading: Boolean = false,
   val currentFolderId: String? = null,
   val breadcrumbs: List<CloudFolderNode> = emptyList(),
   val authState: TdAuthorizationState = TdAuthorizationState.CheckingNativeLibrary,
@@ -54,28 +65,46 @@ data class CloudUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class CloudViewModel(
   private val cloudRepository: CloudRepository,
+  private val preferencesRepository: PreferencesRepository,
+  private val storageRepository: StorageRepository,
+  private val downloadsDirPath: String,
 ) : ViewModel() {
 
   private val feedbackState = MutableStateFlow<String?>(null)
   private val stageState = MutableStateFlow(CloudViewStage.ONBOARDING)
-  private val driveState = MutableStateFlow(TdLogicalDriveType.SAVED_MESSAGES)
   private val currentFolderIdState = MutableStateFlow<String?>(null)
   private val sortState = MutableStateFlow(SortField.NAME to SortDirection.ASC)
   private val categoryFilterState = MutableStateFlow<FileCategory?>(null)
+  private val availableChannelsState = MutableStateFlow<List<TdChannelInfo>>(emptyList())
+  private val loadingChannelsState = MutableStateFlow(false)
+  private val uploadingState = MutableStateFlow(false)
 
-  private val foldersFlow = driveState.flatMapLatest { drive -> cloudRepository.observeCloudFolders(drive) }
-  private val filesFlow = currentFolderIdState.flatMapLatest { folderId -> cloudRepository.observeCloudFiles(folderId) }
-  private val syncInfoFlow = driveState.flatMapLatest { drive -> cloudRepository.observeSyncState(drive) }
+  private val foldersFlow =
+    preferencesRepository.preferences.flatMapLatest { prefs ->
+      cloudRepository.observeCloudFolders(prefs.activeCloudDrive)
+    }
+
+  private val filesFlow =
+    combine(currentFolderIdState, preferencesRepository.preferences) { folderId, prefs ->
+      folderId ?: if (prefs.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
+    }.flatMapLatest { targetFolderId ->
+      cloudRepository.observeCloudFiles(targetFolderId)
+    }
+
+  private val syncInfoFlow =
+    preferencesRepository.preferences.flatMapLatest { prefs ->
+      cloudRepository.observeSyncState(prefs.activeCloudDrive)
+    }
 
   val uiState: StateFlow<CloudUiState> =
     combine(
-        combine(stageState, driveState, currentFolderIdState, sortState, categoryFilterState) {
+        combine(stageState, preferencesRepository.preferences, currentFolderIdState, sortState, categoryFilterState) {
           stage,
-          drive,
+          prefs,
           folderId,
           sort,
           category ->
-          Tuple5(stage, drive, folderId, sort, category)
+          Tuple5(stage, prefs, folderId, sort, category)
         },
         combine(
           cloudRepository.authorizationState,
@@ -86,19 +115,25 @@ class CloudViewModel(
         ) { auth, conn, diag, sync, feedback ->
           Tuple5(auth, conn, diag, sync, feedback)
         },
-        combine(foldersFlow, filesFlow, cloudRepository.observeTransfers()) { folders, files, transfers ->
-          Triple(folders, files, transfers)
+        combine(
+          foldersFlow,
+          filesFlow,
+          cloudRepository.observeTransfers(),
+          availableChannelsState,
+          combine(loadingChannelsState, uploadingState) { loadingCh, uploading -> loadingCh to uploading },
+        ) { folders, files, transfers, channels, flags ->
+          DataSlice(folders, files, transfers, channels, flags.first, flags.second)
         },
       ) { navArgs, statusArgs, dataArgs ->
-        val (requestedStage, drive, currentFolderId, sortPair, categoryFilter) = navArgs
+        val (requestedStage, prefs, currentFolderId, sortPair, categoryFilter) = navArgs
         val (auth, conn, diag, syncInfo, feedback) = statusArgs
-        val (allDriveFolders, rawFiles, transfers) = dataArgs
+        val drive = prefs.activeCloudDrive
 
         val effectiveStage =
           if (auth is TdAuthorizationState.Ready) CloudViewStage.AUTH_FLOW
           else requestedStage
 
-        val childFolders = allDriveFolders.filter { it.parentId == currentFolderId }
+        val childFolders = dataArgs.folders.filter { it.parentId == currentFolderId }
         val sortedFolders =
           when (sortPair.first) {
             SortField.NAME -> childFolders.sortedBy { it.name.lowercase() }
@@ -107,7 +142,7 @@ class CloudViewModel(
           }.let { if (sortPair.second == SortDirection.DESC) it.reversed() else it }
 
         val filteredFiles =
-          rawFiles
+          dataArgs.files
             .filter { categoryFilter == null || it.category == categoryFilter }
             .let { list ->
               when (sortPair.first) {
@@ -118,11 +153,16 @@ class CloudViewModel(
             }
             .let { if (sortPair.second == SortDirection.DESC) it.reversed() else it }
 
-        val breadcrumbs = buildBreadcrumbs(allDriveFolders, currentFolderId)
+        val breadcrumbs = buildBreadcrumbs(dataArgs.folders, currentFolderId)
 
         CloudUiState(
           stage = effectiveStage,
           activeDrive = drive,
+          privateChannelChatId = prefs.privateChannelChatId,
+          privateChannelTitle = prefs.privateChannelTitle,
+          availableChannels = dataArgs.channels,
+          isLoadingChannels = dataArgs.isLoadingChannels,
+          isUploading = dataArgs.isUploading,
           currentFolderId = currentFolderId,
           breadcrumbs = breadcrumbs,
           authState = auth,
@@ -132,7 +172,7 @@ class CloudViewModel(
           folders = sortedFolders,
           files = filteredFiles,
           syncInfo = syncInfo,
-          transfers = transfers,
+          transfers = dataArgs.transfers,
           sortField = sortPair.first,
           sortDirection = sortPair.second,
           categoryFilter = categoryFilter,
@@ -146,7 +186,7 @@ class CloudViewModel(
       )
 
   init {
-    viewModelScope.launch { cloudRepository.initializeTdLib() }
+    viewModelScope.launch { runCatching { cloudRepository.initializeTdLib() } }
   }
 
   fun startConnectFlow() {
@@ -165,9 +205,11 @@ class CloudViewModel(
   }
 
   fun selectDrive(driveType: TdLogicalDriveType) {
-    driveState.value = driveType
     currentFolderIdState.value = null
     feedbackState.value = null
+    viewModelScope.launch {
+      preferencesRepository.setActiveCloudDrive(driveType)
+    }
   }
 
   fun openFolder(folderId: String?) {
@@ -200,6 +242,104 @@ class CloudViewModel(
     feedbackState.value = null
   }
 
+  fun createPrivateChannel(title: String, successTemplate: String) {
+    viewModelScope.launch {
+      loadingChannelsState.value = true
+      when (val res = cloudRepository.createPrivateChannel(title)) {
+        is TdOperationResult.Success -> {
+          currentFolderIdState.value = null
+          feedbackState.value = String.format(successTemplate, res.data.title)
+          loadAvailableChannelsInternal()
+        }
+        is TdOperationResult.Failure -> {
+          feedbackState.value = res.message
+        }
+      }
+      loadingChannelsState.value = false
+    }
+  }
+
+  fun loadAvailableChannels() {
+    viewModelScope.launch {
+      loadingChannelsState.value = true
+      loadAvailableChannelsInternal()
+      loadingChannelsState.value = false
+    }
+  }
+
+  private suspend fun loadAvailableChannelsInternal() {
+    when (val res = cloudRepository.listPrivateChannels()) {
+      is TdOperationResult.Success -> availableChannelsState.value = res.data
+      is TdOperationResult.Failure -> feedbackState.value = res.message
+    }
+  }
+
+  fun selectPrivateChannel(channel: TdChannelInfo, successTemplate: String) {
+    viewModelScope.launch {
+      preferencesRepository.setPrivateChannel(channel.chatId, channel.title)
+      currentFolderIdState.value = null
+      feedbackState.value = String.format(successTemplate, channel.title)
+    }
+  }
+
+  fun uploadPickedUris(uris: List<Uri>, successTemplate: String) {
+    if (uris.isEmpty()) return
+    viewModelScope.launch {
+      uploadingState.value = true
+      val prefs = preferencesRepository.preferences.first()
+      val drive = prefs.activeCloudDrive
+      val targetFolder =
+        currentFolderIdState.value
+          ?: if (drive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
+      when (val res = cloudRepository.uploadContentUris(uris, targetFolder, drive)) {
+        is TdOperationResult.Success -> {
+          feedbackState.value = String.format(successTemplate, res.data)
+        }
+        is TdOperationResult.Failure -> {
+          feedbackState.value = res.message
+        }
+      }
+      uploadingState.value = false
+    }
+  }
+
+  fun downloadCloudFile(cloudFile: CloudFileItem, successTemplate: String) {
+    viewModelScope.launch {
+      val dir = File(downloadsDirPath).apply { mkdirs() }
+      val destFile = resolveUniqueFile(dir, cloudFile.name)
+      when (val res = cloudRepository.queueDownloadFromCloud(cloudFile, destFile.absolutePath)) {
+        is TdOperationResult.Success -> {
+          runCatching { storageRepository.refreshStorageIndex() }
+          feedbackState.value = String.format(successTemplate, destFile.name)
+        }
+        is TdOperationResult.Failure -> {
+          feedbackState.value = res.message
+        }
+      }
+    }
+  }
+
+  fun deleteCloudFile(fileId: String) {
+    viewModelScope.launch {
+      cloudRepository.deleteCloudFile(fileId)
+    }
+  }
+
+  private fun resolveUniqueFile(dir: File, fileName: String): File {
+    val cleanName = fileName.replace('/', '_').replace('\\', '_').ifBlank { "download.bin" }
+    var candidate = File(dir, cleanName)
+    if (!candidate.exists()) return candidate
+    val dot = cleanName.lastIndexOf('.')
+    val base = if (dot > 0) cleanName.substring(0, dot) else cleanName
+    val ext = if (dot > 0) cleanName.substring(dot) else ""
+    var idx = 1
+    while (candidate.exists()) {
+      candidate = File(dir, "$base ($idx)$ext")
+      idx++
+    }
+    return candidate
+  }
+
   fun createCloudFolder(
     name: String,
     colorHex: Long,
@@ -207,13 +347,14 @@ class CloudViewModel(
     successTemplate: String,
   ) {
     viewModelScope.launch {
+      val activeDrive = preferencesRepository.preferences.first().activeCloudDrive
       cloudRepository
         .createCloudFolder(
           name = name,
           parentId = currentFolderIdState.value,
           colorHex = colorHex,
           iconKey = iconKey,
-          driveType = driveState.value,
+          driveType = activeDrive,
         )
         .onSuccess { created ->
           feedbackState.value = String.format(successTemplate, created.name)
@@ -253,7 +394,8 @@ class CloudViewModel(
 
   fun triggerSync() {
     viewModelScope.launch {
-      when (val res = cloudRepository.triggerManualSync(driveState.value)) {
+      val drive = preferencesRepository.preferences.first().activeCloudDrive
+      when (val res = cloudRepository.triggerManualSync(drive)) {
         is TdOperationResult.Success -> feedbackState.value = null
         is TdOperationResult.Failure -> feedbackState.value = res.message
       }
@@ -369,9 +511,28 @@ class CloudViewModel(
     val e: E,
   )
 
-  class Factory(private val cloudRepository: CloudRepository) : ViewModelProvider.Factory {
+  private data class DataSlice(
+    val folders: List<CloudFolderNode>,
+    val files: List<CloudFileItem>,
+    val transfers: List<TransferTaskItem>,
+    val channels: List<TdChannelInfo>,
+    val isLoadingChannels: Boolean,
+    val isUploading: Boolean,
+  )
+
+  class Factory(
+    private val cloudRepository: CloudRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val storageRepository: StorageRepository,
+    private val downloadsDirPath: String,
+  ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-      CloudViewModel(cloudRepository) as T
+      CloudViewModel(
+        cloudRepository = cloudRepository,
+        preferencesRepository = preferencesRepository,
+        storageRepository = storageRepository,
+        downloadsDirPath = downloadsDirPath,
+      ) as T
   }
 }

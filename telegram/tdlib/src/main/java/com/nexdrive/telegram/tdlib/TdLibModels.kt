@@ -121,6 +121,38 @@ data class TdUploadRequest(
 data class TdDownloadRequest(
   val telegramFileId: Int,
   val destinationPath: String,
+  val chatId: Long = 0L,
+  val messageId: Long = 0L,
+)
+
+data class TdUploadResult(
+  val messageKey: String,
+  val chatId: Long,
+  val messageId: Long,
+  val telegramFileId: Int,
+  val isUploadAlreadyCompleted: Boolean = false,
+)
+
+data class TdUploadProgressEvent(
+  val telegramFileId: Int,
+  val uploadedBytes: Long,
+  val totalBytes: Long,
+  val isUploadingCompleted: Boolean,
+)
+
+data class TdMessageSendEvent(
+  val chatId: Long,
+  val oldMessageId: Long,
+  val newMessageId: Long,
+  val telegramFileId: Int,
+  val succeeded: Boolean,
+  val errorMessage: String? = null,
+)
+
+data class TdChannelInfo(
+  val chatId: Long,
+  val title: String,
+  val isPrivate: Boolean,
 )
 
 sealed interface TdOperationResult<out T> {

@@ -1,5 +1,7 @@
 package com.example.domain
 
+import com.nexdrive.telegram.tdlib.TdLogicalDriveType
+
 enum class FileCategory {
   IMAGES,
   VIDEOS,
@@ -122,6 +124,8 @@ data class CloudFileItem(
   val category: FileCategory,
   val updatedAtMillis: Long,
   val isFavorite: Boolean,
+  val telegramChatId: Long = 0L,
+  val telegramMessageId: Long = 0L,
 )
 
 enum class CloudSyncStatus {
@@ -251,6 +255,9 @@ data class UserPreferences(
   val sortDirection: SortDirection = SortDirection.ASC,
   val appLockEnabled: Boolean = false,
   val biometricUnlockEnabled: Boolean = true,
+  val activeCloudDrive: TdLogicalDriveType = TdLogicalDriveType.SAVED_MESSAGES,
+  val privateChannelChatId: Long = 0L,
+  val privateChannelTitle: String = "",
 )
 
 sealed interface UiState<out T> {

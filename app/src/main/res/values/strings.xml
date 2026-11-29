@@ -357,4 +357,26 @@
     <string name="cloud_select_country">Select Country</string>
     <string name="cloud_search_country">Search country or code…</string>
     <string name="cloud_code_sent_hint">Enter the login code Telegram sent to your account.</string>
+
+    <!-- Cloud Uploads, Private Channels & Downloads -->
+    <string name="cloud_upload_photos_videos">Photos / Videos</string>
+    <string name="cloud_upload_files">Upload Files</string>
+    <string name="cloud_upload_queued_count">Uploaded %1$d file(s) to Telegram Cloud</string>
+    <string name="cloud_uploading_progress">Uploading to Telegram…</string>
+    <string name="cloud_download_started">Saved %1$s to Downloads</string>
+    <string name="cloud_dest_saved_messages_info">Saving to: Telegram → Saved Messages (original quality documents)</string>
+    <string name="cloud_dest_channel_linked_info">Saving to Private Channel: %1$s</string>
+    <string name="cloud_dest_channel_none_info">No Private Cloud Channel linked yet. Create or select one below.</string>
+    <string name="cloud_channel_create_btn">Create Channel</string>
+    <string name="cloud_channel_select_btn">Pick Channel</string>
+    <string name="cloud_channel_create_title">Create Private Cloud Channel</string>
+    <string name="cloud_channel_name_hint">Channel name (e.g. NexDrive Cloud)</string>
+    <string name="cloud_channel_create_desc">Creates a new private Telegram channel owned only by your account so your NexDrive uploads stay separate from Saved Messages.</string>
+    <string name="cloud_channel_created_msg">Created &amp; linked channel: %1$s</string>
+    <string name="cloud_channel_selected_msg">Active channel: %1$s</string>
+    <string name="cloud_channel_picker_title">Choose Telegram Channel</string>
+    <string name="cloud_channel_picker_empty">No Telegram channels found yet. Create a new private channel first.</string>
+    <string name="cloud_file_download_cd">Download from Telegram</string>
+    <string name="home_quick_upload_title">Upload to Telegram Cloud</string>
+    <string name="home_quick_upload_open_cloud">Open Cloud Drive &amp; Folders</string>
 </resources>

@@ -3,6 +3,7 @@ package com.example.domain
 import android.net.Uri
 import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
+import com.nexdrive.telegram.tdlib.TdChannelInfo
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
@@ -22,6 +23,8 @@ interface PreferencesRepository {
   suspend fun setSort(field: SortField, direction: SortDirection)
   suspend fun setAppLockEnabled(enabled: Boolean)
   suspend fun setBiometricUnlockEnabled(enabled: Boolean)
+  suspend fun setActiveCloudDrive(driveType: TdLogicalDriveType)
+  suspend fun setPrivateChannel(chatId: Long, title: String)
   suspend fun addSafRoot(root: SafRootInfo)
   suspend fun removeSafRoot(uriString: String)
 }
@@ -98,7 +101,17 @@ interface CloudRepository {
 
   suspend fun renameCloudFolder(folderId: String, newName: String): Result<Unit>
   suspend fun deleteCloudFolder(folderId: String): Result<Unit>
+  suspend fun createPrivateChannel(
+    title: String,
+    description: String = "NexDrive Private Cloud Storage",
+  ): TdOperationResult<TdChannelInfo>
+  suspend fun listPrivateChannels(): TdOperationResult<List<TdChannelInfo>>
   suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit>
+  suspend fun uploadContentUris(
+    uris: List<Uri>,
+    folderId: String,
+    driveType: TdLogicalDriveType,
+  ): TdOperationResult<Int>
   suspend fun queueUploadToCloud(
     localFile: FileNode,
     folderId: String,
@@ -108,6 +121,7 @@ interface CloudRepository {
     cloudFile: CloudFileItem,
     destinationPath: String,
   ): TdOperationResult<String>
+  suspend fun deleteCloudFile(fileId: String): Result<Unit>
   suspend fun pauseTransferTask(taskId: String)
   suspend fun resumeTransferTask(taskId: String): TdOperationResult<Unit>
   suspend fun retryTransferTask(taskId: String): TdOperationResult<Unit>

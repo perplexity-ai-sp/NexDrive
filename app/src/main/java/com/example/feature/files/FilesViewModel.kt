@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -436,10 +437,15 @@ class FilesViewModel(
     val files = items.filter { !it.isDirectory }
     if (files.isEmpty()) return
     viewModelScope.launch {
+      val prefs = preferencesRepository.preferences.first()
+      val activeDrive = prefs.activeCloudDrive
+      val targetFolder =
+        if (activeDrive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel"
+        else "root"
       var queued = 0
       var lastFailure: String? = null
       for (file in files) {
-        when (val res = cloudRepository.queueUploadToCloud(file, "root", TdLogicalDriveType.SAVED_MESSAGES)) {
+        when (val res = cloudRepository.queueUploadToCloud(file, targetFolder, activeDrive)) {
           is TdOperationResult.Success -> queued++
           is TdOperationResult.Failure -> lastFailure = res.message
         }

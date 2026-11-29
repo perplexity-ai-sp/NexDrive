@@ -88,6 +88,24 @@ interface CloudIndexDao {
   @Query("DELETE FROM cloud_files WHERE folderId = :folderId")
   suspend fun deleteFilesInFolder(folderId: String)
 
+  @Query("SELECT * FROM cloud_files WHERE id = :id LIMIT 1")
+  suspend fun getFileById(id: String): CloudFileEntity?
+
+  @Query("SELECT COUNT(*) FROM cloud_files WHERE folderId = :folderId")
+  suspend fun countFilesInFolder(folderId: String): Int
+
+  @Query("UPDATE cloud_folders SET itemCount = :count, updatedAtMillis = :updatedAtMillis WHERE id = :folderId")
+  suspend fun updateFolderItemCount(folderId: String, count: Int, updatedAtMillis: Long)
+
+  @Query(
+    """
+    UPDATE cloud_files
+    SET telegramChatId = :chatId, telegramMessageId = :newMessageId, updatedAtMillis = :updatedAtMillis
+    WHERE id = :id
+    """,
+  )
+  suspend fun updateFileMessageRef(id: String, chatId: Long, newMessageId: Long, updatedAtMillis: Long)
+
   @Query("DELETE FROM cloud_files WHERE id = :id")
   suspend fun deleteFile(id: String)
 

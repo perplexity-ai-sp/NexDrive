@@ -1,6 +1,8 @@
 package com.example.core.security
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
@@ -18,7 +20,8 @@ import javax.crypto.spec.PBEKeySpec
 class AppSecurityManager(private val context: Context) {
   private val pinFile = File(context.filesDir, "nexdrive_pin.hash")
 
-  fun hasPinConfigured(): Boolean = pinFile.exists() && pinFile.readText().contains(":")
+  fun hasPinConfigured(): Boolean =
+    runCatching { pinFile.exists() && pinFile.readText(Charsets.UTF_8).contains(":") }.getOrDefault(false)
 
   fun savePin(pin: String): Result<Unit> = runCatching {
     val clean = pin.trim()
@@ -31,32 +34,39 @@ class AppSecurityManager(private val context: Context) {
     pinFile.writeText(encoded, Charsets.UTF_8)
   }
 
-  fun verifyPin(pin: String): Boolean {
-    if (!hasPinConfigured()) return false
-    val parts = pinFile.readText(Charsets.UTF_8).split(':', limit = 2)
-    if (parts.size != 2) return false
-    val salt = runCatching { Base64.decode(parts[0], Base64.NO_WRAP) }.getOrNull() ?: return false
-    val expected = runCatching { Base64.decode(parts[1], Base64.NO_WRAP) }.getOrNull() ?: return false
-    val actual = hashPin(pin.trim(), salt)
-    return MessageDigest.isEqual(expected, actual)
-  }
+  fun verifyPin(pin: String): Boolean =
+    runCatching {
+      if (!hasPinConfigured()) return false
+      val parts = pinFile.readText(Charsets.UTF_8).split(':', limit = 2)
+      if (parts.size != 2) return false
+      val salt = runCatching { Base64.decode(parts[0], Base64.NO_WRAP) }.getOrNull() ?: return false
+      val expected = runCatching { Base64.decode(parts[1], Base64.NO_WRAP) }.getOrNull() ?: return false
+      val actual = hashPin(pin.trim(), salt)
+      MessageDigest.isEqual(expected, actual)
+    }.getOrDefault(false)
 
   fun clearPin() {
-    if (pinFile.exists()) {
-      pinFile.delete()
+    runCatching {
+      if (pinFile.exists()) {
+        pinFile.delete()
+      }
     }
   }
 
+  @Suppress("DEPRECATION")
   fun isBiometricAvailable(): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-    val mgr = context.getSystemService(BiometricManager::class.java) ?: return false
-    return mgr.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+    return runCatching {
+      val mgr = context.getSystemService(BiometricManager::class.java) ?: return false
+      mgr.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
   }
 
   fun authenticateBiometric(
     title: String,
     subtitle: String,
     negativeButtonText: String,
+    activityContext: Context = context,
     onSuccess: () -> Unit,
     onError: (String) -> Unit,
   ) {
@@ -64,27 +74,43 @@ class AppSecurityManager(private val context: Context) {
       onError("Biometric prompt requires Android 9+")
       return
     }
-    val prompt =
-      BiometricPrompt.Builder(context)
-        .setTitle(title)
-        .setSubtitle(subtitle)
-        .setNegativeButton(negativeButtonText, context.mainExecutor) { _, _ -> }
-        .build()
+    runCatching {
+      val hostContext = unwrapActivity(activityContext) ?: context
+      val prompt =
+        BiometricPrompt.Builder(hostContext)
+          .setTitle(title)
+          .setSubtitle(subtitle)
+          .setNegativeButton(negativeButtonText, hostContext.mainExecutor) { _, _ -> }
+          .build()
 
-    val signal = CancellationSignal()
-    prompt.authenticate(
-      signal,
-      context.mainExecutor,
-      object : BiometricPrompt.AuthenticationCallback() {
-        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-          onSuccess()
-        }
+      val signal = CancellationSignal()
+      prompt.authenticate(
+        signal,
+        hostContext.mainExecutor,
+        object : BiometricPrompt.AuthenticationCallback() {
+          override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+            onSuccess()
+          }
 
-        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-          onError(errString?.toString() ?: "Authentication cancelled")
-        }
-      },
-    )
+          override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+            onError(errString?.toString() ?: "Authentication cancelled")
+          }
+        },
+      )
+    }.onFailure { err ->
+      onError(err.message ?: "Biometric authentication unavailable")
+    }
+  }
+
+  private fun unwrapActivity(ctx: Context): Activity? {
+    var cursor: Context? = ctx
+    var depth = 0
+    while (cursor is ContextWrapper && depth < 10) {
+      if (cursor is Activity) return cursor
+      cursor = cursor.baseContext
+      depth++
+    }
+    return cursor as? Activity
   }
 
   private fun hashPin(pin: String, salt: ByteArray): ByteArray {

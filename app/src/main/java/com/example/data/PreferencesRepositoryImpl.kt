@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,6 +17,7 @@ import com.example.domain.SortDirection
 import com.example.domain.SortField
 import com.example.domain.UserPreferences
 import com.example.domain.ViewLayoutMode
+import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -33,6 +35,9 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
     val SORT_DIRECTION = stringPreferencesKey("sort_direction")
     val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
     val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
+    val ACTIVE_CLOUD_DRIVE = stringPreferencesKey("active_cloud_drive")
+    val PRIVATE_CHANNEL_CHAT_ID = longPreferencesKey("private_channel_chat_id")
+    val PRIVATE_CHANNEL_TITLE = stringPreferencesKey("private_channel_title")
     val SAF_ROOTS = stringSetPreferencesKey("saf_roots")
   }
 
@@ -53,6 +58,10 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
           ?: SortDirection.ASC,
         appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
         biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK] ?: true,
+        activeCloudDrive = prefs[Keys.ACTIVE_CLOUD_DRIVE]?.let { runCatching { TdLogicalDriveType.valueOf(it) }.getOrNull() }
+          ?: TdLogicalDriveType.SAVED_MESSAGES,
+        privateChannelChatId = prefs[Keys.PRIVATE_CHANNEL_CHAT_ID] ?: 0L,
+        privateChannelTitle = prefs[Keys.PRIVATE_CHANNEL_TITLE].orEmpty(),
       )
     }
 
@@ -106,6 +115,18 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
 
   override suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
     context.nexDriveDataStore.edit { it[Keys.BIOMETRIC_UNLOCK] = enabled }
+  }
+
+  override suspend fun setActiveCloudDrive(driveType: TdLogicalDriveType) {
+    context.nexDriveDataStore.edit { it[Keys.ACTIVE_CLOUD_DRIVE] = driveType.name }
+  }
+
+  override suspend fun setPrivateChannel(chatId: Long, title: String) {
+    context.nexDriveDataStore.edit {
+      it[Keys.PRIVATE_CHANNEL_CHAT_ID] = chatId
+      it[Keys.PRIVATE_CHANNEL_TITLE] = title.trim()
+      it[Keys.ACTIVE_CLOUD_DRIVE] = TdLogicalDriveType.PRIVATE_CHANNEL.name
+    }
   }
 
   override suspend fun addSafRoot(root: SafRootInfo) {

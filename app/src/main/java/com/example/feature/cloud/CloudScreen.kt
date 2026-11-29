@@ -1,6 +1,9 @@
 package com.example.feature.cloud
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudQueue
@@ -28,19 +33,25 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +79,7 @@ import com.example.domain.FileCategory
 import com.example.domain.SortField
 import com.example.domain.TransferDirection
 import com.example.domain.TransferStatus
+import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import java.text.SimpleDateFormat
@@ -86,9 +98,37 @@ fun CloudScreen(
   var apiHashInput by rememberSaveable { mutableStateOf("") }
 
   var showCreateFolderDialog by remember { mutableStateOf(false) }
+  var showCreateChannelDialog by remember { mutableStateOf(false) }
+  var showChannelPickerDialog by remember { mutableStateOf(false) }
   var folderToRename by remember { mutableStateOf<CloudFolderNode?>(null) }
   var folderToDelete by remember { mutableStateOf<CloudFolderNode?>(null) }
   var showTdLibGuide by remember { mutableStateOf(false) }
+
+  val uploadQueuedTemplate = stringResource(R.string.cloud_upload_queued_count)
+  val downloadStartedTemplate = stringResource(R.string.cloud_download_started)
+  val channelCreatedTemplate = stringResource(R.string.cloud_channel_created_msg)
+  val channelSelectedTemplate = stringResource(R.string.cloud_channel_selected_msg)
+  val folderCreatedTemplate = stringResource(R.string.cloud_folder_created)
+  val folderRenamedTemplate = stringResource(R.string.cloud_folder_renamed)
+  val folderDeletedMessage = stringResource(R.string.cloud_folder_deleted)
+
+  val mediaPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickMultipleVisualMedia(25),
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        viewModel.uploadPickedUris(uris, uploadQueuedTemplate)
+      }
+    }
+
+  val documentPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        viewModel.uploadPickedUris(uris, uploadQueuedTemplate)
+      }
+    }
 
   BackHandler(enabled = state.currentFolderId != null) {
     viewModel.navigateUpFolder()
@@ -104,10 +144,6 @@ fun CloudScreen(
       TdConnectionState.WAITING_FOR_NETWORK -> stringResource(R.string.cloud_status_disconnected)
     }
 
-  val folderCreatedTemplate = stringResource(R.string.cloud_folder_created)
-  val folderRenamedTemplate = stringResource(R.string.cloud_folder_renamed)
-  val folderDeletedMessage = stringResource(R.string.cloud_folder_deleted)
-
   if (showCreateFolderDialog) {
     CreateCloudFolderDialog(
       onDismiss = { showCreateFolderDialog = false },
@@ -115,6 +151,30 @@ fun CloudScreen(
         showCreateFolderDialog = false
         viewModel.createCloudFolder(name, colorHex, iconKey, folderCreatedTemplate)
       },
+    )
+  }
+
+  if (showCreateChannelDialog) {
+    CreatePrivateChannelDialog(
+      onDismiss = { showCreateChannelDialog = false },
+      onCreate = { title ->
+        showCreateChannelDialog = false
+        viewModel.createPrivateChannel(title, channelCreatedTemplate)
+      },
+    )
+  }
+
+  if (showChannelPickerDialog) {
+    SelectPrivateChannelDialog(
+      channels = state.availableChannels,
+      selectedChatId = state.privateChannelChatId,
+      isLoading = state.isLoadingChannels,
+      onSelect = { ch ->
+        showChannelPickerDialog = false
+        viewModel.selectPrivateChannel(ch, channelSelectedTemplate)
+      },
+      onRefresh = viewModel::loadAvailableChannels,
+      onDismiss = { showChannelPickerDialog = false },
     )
   }
 
@@ -247,17 +307,41 @@ fun CloudScreen(
       }
     }
 
-    // Phase 3 Logical Drive Switcher, Folder Index, Sync Bar & Transfer Queue
-    if (state.stage == CloudViewStage.AUTH_FLOW || state.folders.isNotEmpty()) {
+    // Logical Drive Switcher, Active Destination, Direct Upload Bar, Folder Index & Transfer Queue
+    if (state.stage == CloudViewStage.AUTH_FLOW || state.folders.isNotEmpty() || state.files.isNotEmpty()) {
       item {
         CloudDriveAndSyncSection(
           activeDrive = state.activeDrive,
+          privateChannelChatId = state.privateChannelChatId,
+          privateChannelTitle = state.privateChannelTitle,
+          isAuthenticated = state.authState is TdAuthorizationState.Ready,
           syncStatus = state.syncInfo?.status ?: CloudSyncStatus.AWAITING_TDLIB,
           lastSyncMillis = state.syncInfo?.lastSyncMillis ?: 0L,
           onSelectDrive = viewModel::selectDrive,
+          onCreateChannel = { showCreateChannelDialog = true },
+          onPickChannel = {
+            viewModel.loadAvailableChannels()
+            showChannelPickerDialog = true
+          },
           onTriggerSync = viewModel::triggerSync,
           onNewFolder = { showCreateFolderDialog = true },
         )
+      }
+
+      if (state.authState is TdAuthorizationState.Ready) {
+        item {
+          CloudUploadActionBar(
+            isUploading = state.isUploading,
+            onUploadMedia = {
+              mediaPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+              )
+            },
+            onUploadFiles = {
+              documentPickerLauncher.launch(arrayOf("*/*"))
+            },
+          )
+        }
       }
 
       item {
@@ -374,6 +458,25 @@ fun CloudScreen(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
+              IconButton(
+                onClick = { viewModel.downloadCloudFile(file, downloadStartedTemplate) },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("cloud_download_${file.id}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.CloudDownload,
+                  contentDescription = stringResource(R.string.cloud_file_download_cd),
+                )
+              }
+              IconButton(
+                onClick = { viewModel.deleteCloudFile(file.id) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.DeleteOutline,
+                  contentDescription = stringResource(R.string.files_action_delete),
+                  modifier = Modifier.size(20.dp),
+                )
+              }
             }
           }
         }
@@ -464,11 +567,70 @@ fun CloudScreen(
 }
 
 @Composable
+private fun CloudUploadActionBar(
+  isUploading: Boolean,
+  onUploadMedia: () -> Unit,
+  onUploadFiles: () -> Unit,
+) {
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Button(
+        onClick = onUploadMedia,
+        enabled = !isUploading,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("cloud_upload_media_button"),
+      ) {
+        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = stringResource(R.string.cloud_upload_photos_videos), maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      OutlinedButton(
+        onClick = onUploadFiles,
+        enabled = !isUploading,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("cloud_upload_files_button"),
+      ) {
+        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = stringResource(R.string.cloud_upload_files), maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    if (isUploading) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        LinearProgressIndicator(
+          modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(99.dp)),
+          strokeCap = StrokeCap.Round,
+        )
+        Text(
+          text = stringResource(R.string.cloud_uploading_progress),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun CloudDriveAndSyncSection(
   activeDrive: TdLogicalDriveType,
+  privateChannelChatId: Long,
+  privateChannelTitle: String,
+  isAuthenticated: Boolean,
   syncStatus: CloudSyncStatus,
   lastSyncMillis: Long,
   onSelectDrive: (TdLogicalDriveType) -> Unit,
+  onCreateChannel: () -> Unit,
+  onPickChannel: () -> Unit,
   onTriggerSync: () -> Unit,
   onNewFolder: () -> Unit,
 ) {
@@ -529,6 +691,71 @@ private fun CloudDriveAndSyncSection(
         label = { Text(stringResource(R.string.cloud_drive_private_channel)) },
         modifier = Modifier.testTag("cloud_drive_channel"),
       )
+    }
+
+    // Active Telegram destination indicator + channel actions
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector =
+              if (activeDrive == TdLogicalDriveType.SAVED_MESSAGES) Icons.Outlined.BookmarkBorder
+              else Icons.Outlined.Forum,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.width(10.dp))
+          val destText =
+            when {
+              activeDrive == TdLogicalDriveType.SAVED_MESSAGES ->
+                stringResource(R.string.cloud_dest_saved_messages_info)
+              privateChannelChatId != 0L ->
+                stringResource(R.string.cloud_dest_channel_linked_info, privateChannelTitle.ifBlank { "#$privateChannelChatId" })
+              else ->
+                stringResource(R.string.cloud_dest_channel_none_info)
+            }
+          Text(
+            text = destText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+
+        if (activeDrive == TdLogicalDriveType.PRIVATE_CHANNEL && isAuthenticated) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedButton(
+              onClick = onCreateChannel,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("cloud_create_channel_btn"),
+            ) {
+              Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(text = stringResource(R.string.cloud_channel_create_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+              onClick = onPickChannel,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("cloud_pick_channel_btn"),
+            ) {
+              Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(text = stringResource(R.string.cloud_channel_select_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+      }
     }
   }
 }

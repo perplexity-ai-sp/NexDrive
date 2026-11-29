@@ -1,8 +1,11 @@
 package com.example
 
 import com.example.data.CloudIndexValidator
+import com.example.domain.CloudFileItem
 import com.example.domain.CloudSyncStatus
+import com.example.domain.FileCategory
 import com.example.domain.TransferStatus
+import com.example.domain.UserPreferences
 import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdCredentialSource
 import com.nexdrive.telegram.tdlib.TdLibParametersConfig
@@ -65,5 +68,27 @@ class Phase3CloudUnitTest {
     assertTrue(params.useFileDatabase)
     assertEquals(CloudSyncStatus.AWAITING_TDLIB.name, "AWAITING_TDLIB")
     assertEquals(TransferStatus.FAILED.name, "FAILED")
+  }
+
+  @Test
+  fun `user preferences default to saved messages and unlinked private channel`() {
+    val prefs = UserPreferences()
+    assertEquals(TdLogicalDriveType.SAVED_MESSAGES, prefs.activeCloudDrive)
+    assertEquals(0L, prefs.privateChannelChatId)
+    assertEquals("", prefs.privateChannelTitle)
+
+    val item =
+      CloudFileItem(
+        id = "cf_1",
+        folderId = "root",
+        name = "photo.jpg",
+        sizeBytes = 1024L,
+        mimeType = "image/jpeg",
+        category = FileCategory.IMAGES,
+        updatedAtMillis = 1L,
+        isFavorite = false,
+      )
+    assertEquals(0L, item.telegramChatId)
+    assertEquals(0L, item.telegramMessageId)
   }
 }

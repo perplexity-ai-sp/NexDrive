@@ -24,9 +24,13 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.nexdrive.telegram.tdlib.TdChannelInfo
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 
 val cloudFolderPalette: List<Long> =
@@ -303,6 +308,133 @@ fun TdLibSetupGuideDialog(
     },
     confirmButton = {
       Button(onClick = onDismiss) {
+        Text(stringResource(R.string.cloud_close))
+      }
+    },
+  )
+}
+
+@Composable
+fun CreatePrivateChannelDialog(
+  onDismiss: () -> Unit,
+  onCreate: (String) -> Unit,
+) {
+  var title by remember { mutableStateOf("NexDrive Cloud") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cloud_channel_create_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = stringResource(R.string.cloud_channel_create_desc),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+          value = title,
+          onValueChange = { title = it },
+          label = { Text(stringResource(R.string.cloud_channel_name_hint)) },
+          singleLine = true,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().testTag("cloud_channel_name_input"),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onCreate(title.trim()) },
+        enabled = title.trim().isNotEmpty(),
+        modifier = Modifier.testTag("cloud_channel_create_confirm"),
+      ) {
+        Text(stringResource(R.string.files_dialog_create))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.files_dialog_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+fun SelectPrivateChannelDialog(
+  channels: List<TdChannelInfo>,
+  selectedChatId: Long,
+  isLoading: Boolean,
+  onSelect: (TdChannelInfo) -> Unit,
+  onRefresh: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cloud_channel_picker_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (isLoading) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(stringResource(R.string.cloud_status_connecting), style = MaterialTheme.typography.bodySmall)
+          }
+        } else if (channels.isEmpty()) {
+          Text(
+            text = stringResource(R.string.cloud_channel_picker_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            items(channels, key = { it.chatId }) { ch ->
+              val isSelected = ch.chatId == selectedChatId
+              Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable { onSelect(ch) }
+                    .testTag("channel_option_${ch.chatId}"),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(text = ch.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                      text = if (ch.isPrivate) "Private · ${ch.chatId}" else "Channel · ${ch.chatId}",
+                      style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  if (isSelected) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onRefresh, enabled = !isLoading) {
+        Text(stringResource(R.string.files_refresh))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
         Text(stringResource(R.string.cloud_close))
       }
     },

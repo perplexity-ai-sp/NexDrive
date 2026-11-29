@@ -1,8 +1,13 @@
 package com.example.data
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import com.example.core.common.DiagnosticLevel
 import com.example.core.common.DiagnosticLogger
+import com.example.core.common.FileCategoryClassifier
+import com.example.core.database.CloudFileEntity
 import com.example.core.database.CloudFolderEntity
 import com.example.core.database.NexDriveDatabase
 import com.example.core.database.SyncStateEntity
@@ -16,25 +21,36 @@ import com.example.domain.CloudSyncInfo
 import com.example.domain.CloudSyncStatus
 import com.example.domain.FileCategory
 import com.example.domain.FileNode
+import com.example.domain.PreferencesRepository
 import com.example.domain.TransferDirection
 import com.example.domain.TransferStatus
 import com.example.domain.TransferTaskItem
 import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
+import com.nexdrive.telegram.tdlib.TdChannelInfo
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdDownloadRequest
 import com.nexdrive.telegram.tdlib.TdLibClientBoundary
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
+import com.nexdrive.telegram.tdlib.TdMessageSendEvent
 import com.nexdrive.telegram.tdlib.TdOperationResult
 import com.nexdrive.telegram.tdlib.TdUploadRequest
+import com.nexdrive.telegram.tdlib.TdUploadResult
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object CloudIndexValidator {
   fun sanitizeFolderName(rawName: String): Result<String> {
@@ -68,8 +84,59 @@ class CloudRepositoryImpl(
   private val database: NexDriveDatabase,
   private val credentialStore: SecureCredentialStore,
   private val tdLibBoundary: TdLibClientBoundary,
+  private val preferencesRepository: PreferencesRepository,
   private val logger: DiagnosticLogger,
 ) : CloudRepository {
+
+  private data class ActiveUploadTrack(
+    val taskId: String,
+    val cloudFileId: String,
+    val folderId: String,
+    val stagedFilePath: String?,
+    val totalBytes: Long,
+  )
+
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val stagingDir = File(context.filesDir, "tdlib_staging").apply { mkdirs() }
+  private val activeByTdFileId = ConcurrentHashMap<Int, ActiveUploadTrack>()
+  private val activeByMessageKey = ConcurrentHashMap<String, ActiveUploadTrack>()
+  private val earlySendEvents = ConcurrentHashMap<String, TdMessageSendEvent>()
+
+  init {
+    scope.launch {
+      tdLibBoundary.uploadProgressEvents.collect { event ->
+        val track = activeByTdFileId[event.telegramFileId] ?: return@collect
+        val now = System.currentTimeMillis()
+        val existingTask = database.transferTaskDao().getTaskById(track.taskId)
+        if (existingTask != null && existingTask.status != TransferStatus.FAILED.name && existingTask.status != TransferStatus.CANCELLED.name) {
+          val total = track.totalBytes.coerceAtLeast(event.totalBytes)
+          val bytes = if (event.isUploadingCompleted && total > 0L) total else event.uploadedBytes.coerceAtMost(total.coerceAtLeast(event.uploadedBytes))
+          val nextStatus = if (event.isUploadingCompleted) TransferStatus.COMPLETED.name else TransferStatus.RUNNING.name
+          database.transferTaskDao().updateStatus(
+            id = track.taskId,
+            status = nextStatus,
+            transferredBytes = bytes,
+            failureReason = null,
+            updatedAtMillis = now,
+          )
+        }
+      }
+    }
+
+    scope.launch {
+      tdLibBoundary.messageSendEvents.collect { event ->
+        val key = "${event.chatId}_${event.oldMessageId}"
+        val track = activeByMessageKey.remove(key) ?: activeByTdFileId.remove(event.telegramFileId)
+        if (track == null) {
+          if (earlySendEvents.size > 64) earlySendEvents.clear()
+          earlySendEvents[key] = event
+          return@collect
+        }
+        activeByTdFileId.remove(event.telegramFileId)
+        reconcileMessageSendEvent(track, event)
+      }
+    }
+  }
 
   override val authorizationState: StateFlow<TdAuthorizationState> = tdLibBoundary.authorizationState
   override val connectionState: StateFlow<TdConnectionState> = tdLibBoundary.connectionState
@@ -127,6 +194,8 @@ class CloudRepositoryImpl(
           category = runCatching { FileCategory.valueOf(file.category) }.getOrDefault(FileCategory.OTHER),
           updatedAtMillis = file.updatedAtMillis,
           isFavorite = "cloud:${file.id}" in favSet,
+          telegramChatId = file.telegramChatId,
+          telegramMessageId = file.telegramMessageId,
         )
       }
     }
@@ -283,6 +352,24 @@ class CloudRepositoryImpl(
     return Result.success(Unit)
   }
 
+  override suspend fun createPrivateChannel(
+    title: String,
+    description: String,
+  ): TdOperationResult<TdChannelInfo> {
+    val res = tdLibBoundary.createPrivateChannel(title = title, description = description)
+    if (res is TdOperationResult.Success) {
+      preferencesRepository.setPrivateChannel(res.data.chatId, res.data.title)
+      logger.log("CloudChannel", "Created & linked private Telegram channel '${res.data.title}'")
+    } else if (res is TdOperationResult.Failure) {
+      logger.log("CloudChannel", "Create private channel failed: ${res.message}", DiagnosticLevel.WARN)
+    }
+    return res
+  }
+
+  override suspend fun listPrivateChannels(): TdOperationResult<List<TdChannelInfo>> {
+    return tdLibBoundary.listPrivateChannels()
+  }
+
   override suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit> {
     val now = System.currentTimeMillis()
     val diag = tdLibBoundary.diagnostics.value
@@ -317,7 +404,6 @@ class CloudRepositoryImpl(
       return TdOperationResult.Failure(code = 401, message = msg)
     }
 
-    // With TDLib loaded & Ready, record sync state check accurately
     database.metadataAndTrashDao().upsertSyncState(
       SyncStateEntity(
         driveKey = driveType.name,
@@ -331,62 +417,191 @@ class CloudRepositoryImpl(
     return TdOperationResult.Success(Unit)
   }
 
+  override suspend fun uploadContentUris(
+    uris: List<Uri>,
+    folderId: String,
+    driveType: TdLogicalDriveType,
+  ): TdOperationResult<Int> {
+    if (uris.isEmpty()) return TdOperationResult.Failure(400, "No files selected")
+    val targetChatId =
+      when (val chatRes = resolveTargetChatId(driveType)) {
+        is TdOperationResult.Success -> chatRes.data
+        is TdOperationResult.Failure -> return chatRes
+      }
+
+    var uploadedCount = 0
+    var lastError = "Failed to upload selected file(s)"
+    for (uri in uris) {
+      val staged = stageUriToTempFile(uri)
+      if (staged.isFailure) {
+        lastError = staged.exceptionOrNull()?.message ?: "Could not read selected file"
+        continue
+      }
+      val meta = staged.getOrThrow()
+      val res =
+        performUploadDispatch(
+          localPath = meta.stagedFile.absolutePath,
+          stagedFilePath = meta.stagedFile.absolutePath,
+          displayName = meta.displayName,
+          mimeType = meta.mimeType,
+          sizeBytes = meta.sizeBytes,
+          folderId = folderId,
+          driveType = driveType,
+          targetChatId = targetChatId,
+        )
+      when (res) {
+        is TdOperationResult.Success -> uploadedCount++
+        is TdOperationResult.Failure -> {
+          meta.stagedFile.delete()
+          lastError = res.message
+        }
+      }
+    }
+
+    return if (uploadedCount > 0) {
+      TdOperationResult.Success(uploadedCount)
+    } else {
+      TdOperationResult.Failure(500, lastError)
+    }
+  }
+
   override suspend fun queueUploadToCloud(
     localFile: FileNode,
     folderId: String,
     driveType: TdLogicalDriveType,
   ): TdOperationResult<String> {
+    val targetChatId =
+      when (val chatRes = resolveTargetChatId(driveType)) {
+        is TdOperationResult.Success -> chatRes.data
+        is TdOperationResult.Failure -> return chatRes
+      }
+
+    val (resolvedPath, stagedPath, actualSize) =
+      if (localFile.uriOrPath.startsWith("content://")) {
+        val staged = stageUriToTempFile(Uri.parse(localFile.uriOrPath), fallbackName = localFile.name)
+        if (staged.isFailure) {
+          val msg = staged.exceptionOrNull()?.message ?: "Unable to read content URI"
+          recordFailedUploadTask(localFile.name, localFile.uriOrPath, folderId, localFile.sizeBytes, msg)
+          return TdOperationResult.Failure(500, msg)
+        }
+        val meta = staged.getOrThrow()
+        Triple(meta.stagedFile.absolutePath, meta.stagedFile.absolutePath, meta.sizeBytes)
+      } else {
+        val f = File(localFile.uriOrPath)
+        Triple(localFile.uriOrPath, null, f.length().takeIf { it > 0L } ?: localFile.sizeBytes)
+      }
+
+    return performUploadDispatch(
+      localPath = resolvedPath,
+      stagedFilePath = stagedPath,
+      displayName = localFile.name,
+      mimeType = localFile.mimeType,
+      sizeBytes = actualSize,
+      folderId = folderId,
+      driveType = driveType,
+      targetChatId = targetChatId,
+    )
+  }
+
+  private suspend fun performUploadDispatch(
+    localPath: String,
+    stagedFilePath: String?,
+    displayName: String,
+    mimeType: String,
+    sizeBytes: Long,
+    folderId: String,
+    driveType: TdLogicalDriveType,
+    targetChatId: Long,
+  ): TdOperationResult<String> {
     val taskId = "tx_${UUID.randomUUID()}"
+    val cloudFileId = "cf_item_${UUID.randomUUID()}"
     val now = System.currentTimeMillis()
-    val caption = CloudIndexValidator.buildCaptionIndexJson(folderId, driveType, localFile.name)
+    val caption = CloudIndexValidator.buildCaptionIndexJson(folderId, driveType, displayName)
+
     val result =
-      tdLibBoundary.dispatchUpload(
+      tdLibBoundary.dispatchUploadDetailed(
         TdUploadRequest(
-          localPath = localFile.uriOrPath,
-          fileName = localFile.name,
-          targetChatId = 0L,
+          localPath = localPath,
+          fileName = displayName,
+          targetChatId = targetChatId,
           folderId = folderId,
           captionIndexJson = caption,
         ),
       )
 
-    when (result) {
+    return when (result) {
       is TdOperationResult.Success -> {
+        val uploadResult = result.data
+        val category = FileCategoryClassifier.classify(displayName)
+        database.cloudIndexDao().upsertFiles(
+          listOf(
+            CloudFileEntity(
+              id = cloudFileId,
+              folderId = folderId,
+              telegramChatId = uploadResult.chatId,
+              telegramMessageId = uploadResult.messageId,
+              name = displayName,
+              sizeBytes = sizeBytes,
+              mimeType = mimeType,
+              category = category.name,
+              sha256 = null,
+              updatedAtMillis = now,
+            ),
+          ),
+        )
+        syncFolderItemCount(folderId)
+
+        val initialStatus =
+          if (uploadResult.isUploadAlreadyCompleted) TransferStatus.COMPLETED.name
+          else TransferStatus.RUNNING.name
+        val initialBytes = if (uploadResult.isUploadAlreadyCompleted) sizeBytes else 0L
+
         database.transferTaskDao().upsert(
           TransferTaskEntity(
             id = taskId,
             direction = TransferDirection.UPLOAD.name,
-            fileName = localFile.name,
-            localUriOrPath = localFile.uriOrPath,
+            fileName = displayName,
+            localUriOrPath = localPath,
             cloudFolderId = folderId,
-            totalBytes = localFile.sizeBytes,
-            transferredBytes = 0L,
-            status = TransferStatus.QUEUED.name,
+            totalBytes = sizeBytes,
+            transferredBytes = initialBytes,
+            status = initialStatus,
             failureReason = null,
             createdAtMillis = now,
             updatedAtMillis = now,
           ),
         )
+
+        val track =
+          ActiveUploadTrack(
+            taskId = taskId,
+            cloudFileId = cloudFileId,
+            folderId = folderId,
+            stagedFilePath = stagedFilePath,
+            totalBytes = sizeBytes,
+          )
+        val msgKey = "${uploadResult.chatId}_${uploadResult.messageId}"
+        val earlyEvent = earlySendEvents.remove(msgKey)
+        if (earlyEvent != null) {
+          reconcileMessageSendEvent(track, earlyEvent)
+        } else if (uploadResult.isUploadAlreadyCompleted) {
+          cleanupStagedFile(stagedFilePath)
+        } else {
+          if (uploadResult.telegramFileId != 0) {
+            activeByTdFileId[uploadResult.telegramFileId] = track
+          }
+          activeByMessageKey[msgKey] = track
+        }
+
+        logger.log("CloudUpload", "Queued '$displayName' to ${driveType.name} (chat=${uploadResult.chatId})")
+        TdOperationResult.Success(uploadResult.messageKey)
       }
       is TdOperationResult.Failure -> {
-        database.transferTaskDao().upsert(
-          TransferTaskEntity(
-            id = taskId,
-            direction = TransferDirection.UPLOAD.name,
-            fileName = localFile.name,
-            localUriOrPath = localFile.uriOrPath,
-            cloudFolderId = folderId,
-            totalBytes = localFile.sizeBytes,
-            transferredBytes = 0L,
-            status = TransferStatus.FAILED.name,
-            failureReason = result.message,
-            createdAtMillis = now,
-            updatedAtMillis = now,
-          ),
-        )
+        recordFailedUploadTask(displayName, localPath, folderId, sizeBytes, result.message, taskId)
+        logger.log("CloudUpload", "Failed '$displayName': ${result.message}", DiagnosticLevel.WARN)
+        result
       }
     }
-    return result
   }
 
   override suspend fun queueDownloadFromCloud(
@@ -395,51 +610,67 @@ class CloudRepositoryImpl(
   ): TdOperationResult<String> {
     val taskId = "tx_${UUID.randomUUID()}"
     val now = System.currentTimeMillis()
+    database.transferTaskDao().upsert(
+      TransferTaskEntity(
+        id = taskId,
+        direction = TransferDirection.DOWNLOAD.name,
+        fileName = cloudFile.name,
+        localUriOrPath = destinationPath,
+        cloudFolderId = cloudFile.folderId,
+        totalBytes = cloudFile.sizeBytes,
+        transferredBytes = 0L,
+        status = TransferStatus.RUNNING.name,
+        failureReason = null,
+        createdAtMillis = now,
+        updatedAtMillis = now,
+      ),
+    )
+
     val result =
       tdLibBoundary.dispatchDownload(
         TdDownloadRequest(
           telegramFileId = cloudFile.id.hashCode(),
           destinationPath = destinationPath,
+          chatId = cloudFile.telegramChatId,
+          messageId = cloudFile.telegramMessageId,
         ),
       )
 
     when (result) {
       is TdOperationResult.Success -> {
-        database.transferTaskDao().upsert(
-          TransferTaskEntity(
-            id = taskId,
-            direction = TransferDirection.DOWNLOAD.name,
-            fileName = cloudFile.name,
-            localUriOrPath = destinationPath,
-            cloudFolderId = cloudFile.folderId,
-            totalBytes = cloudFile.sizeBytes,
-            transferredBytes = 0L,
-            status = TransferStatus.QUEUED.name,
-            failureReason = null,
-            createdAtMillis = now,
-            updatedAtMillis = now,
-          ),
+        val outFile = File(result.data)
+        val completedBytes = outFile.length().takeIf { it > 0L } ?: cloudFile.sizeBytes
+        database.transferTaskDao().updateStatus(
+          id = taskId,
+          status = TransferStatus.COMPLETED.name,
+          transferredBytes = completedBytes,
+          failureReason = null,
+          updatedAtMillis = System.currentTimeMillis(),
         )
+        logger.log("CloudDownload", "Downloaded '${cloudFile.name}' to Downloads")
       }
       is TdOperationResult.Failure -> {
-        database.transferTaskDao().upsert(
-          TransferTaskEntity(
-            id = taskId,
-            direction = TransferDirection.DOWNLOAD.name,
-            fileName = cloudFile.name,
-            localUriOrPath = destinationPath,
-            cloudFolderId = cloudFile.folderId,
-            totalBytes = cloudFile.sizeBytes,
-            transferredBytes = 0L,
-            status = TransferStatus.FAILED.name,
-            failureReason = result.message,
-            createdAtMillis = now,
-            updatedAtMillis = now,
-          ),
+        database.transferTaskDao().updateStatus(
+          id = taskId,
+          status = TransferStatus.FAILED.name,
+          transferredBytes = 0L,
+          failureReason = result.message,
+          updatedAtMillis = System.currentTimeMillis(),
         )
+        logger.log("CloudDownload", "Download failed '${cloudFile.name}': ${result.message}", DiagnosticLevel.WARN)
       }
     }
     return result
+  }
+
+  override suspend fun deleteCloudFile(fileId: String): Result<Unit> {
+    val entity = database.cloudIndexDao().getFileById(fileId)
+    database.cloudIndexDao().deleteFile(fileId)
+    if (entity != null) {
+      syncFolderItemCount(entity.folderId)
+    }
+    logger.log("CloudIndex", "Removed cloud file '$fileId' from local index")
+    return Result.success(Unit)
   }
 
   override suspend fun pauseTransferTask(taskId: String) {
@@ -460,19 +691,26 @@ class CloudRepositoryImpl(
     val task = database.transferTaskDao().getTaskById(taskId)
       ?: return TdOperationResult.Failure(404, "Transfer task not found")
     val now = System.currentTimeMillis()
-    val res =
+    val prefs = preferencesRepository.preferences.first()
+    val drive = prefs.activeCloudDrive
+    val targetChatId =
+      if (drive == TdLogicalDriveType.PRIVATE_CHANNEL && prefs.privateChannelChatId != 0L) {
+        prefs.privateChannelChatId
+      } else {
+        0L
+      }
+    val res: TdOperationResult<*> =
       if (task.direction == TransferDirection.DOWNLOAD.name) {
         tdLibBoundary.dispatchDownload(
           TdDownloadRequest(telegramFileId = task.id.hashCode(), destinationPath = task.localUriOrPath),
         )
       } else {
-        val drive = TdLogicalDriveType.SAVED_MESSAGES
         val folderId = task.cloudFolderId ?: "root"
-        tdLibBoundary.dispatchUpload(
+        tdLibBoundary.dispatchUploadDetailed(
           TdUploadRequest(
             localPath = task.localUriOrPath,
             fileName = task.fileName,
-            targetChatId = 0L,
+            targetChatId = targetChatId,
             folderId = folderId,
             captionIndexJson = CloudIndexValidator.buildCaptionIndexJson(folderId, drive, task.fileName),
           ),
@@ -508,5 +746,142 @@ class CloudRepositoryImpl(
 
   override suspend fun clearFinishedTransfers() {
     database.transferTaskDao().clearFinishedTasks()
+  }
+
+  private suspend fun resolveTargetChatId(driveType: TdLogicalDriveType): TdOperationResult<Long> {
+    if (driveType == TdLogicalDriveType.SAVED_MESSAGES) {
+      return TdOperationResult.Success(0L)
+    }
+    val prefs = preferencesRepository.preferences.first()
+    val channelId = prefs.privateChannelChatId
+    if (channelId == 0L) {
+      return TdOperationResult.Failure(
+        code = 412,
+        message = "Please create or select a Private Cloud Channel first",
+      )
+    }
+    return TdOperationResult.Success(channelId)
+  }
+
+  private suspend fun syncFolderItemCount(folderId: String) {
+    if (folderId.startsWith("root")) return
+    val folder = database.cloudIndexDao().getFolderById(folderId) ?: return
+    val count = database.cloudIndexDao().countFilesInFolder(folderId)
+    database.cloudIndexDao().updateFolderItemCount(folder.id, count, System.currentTimeMillis())
+  }
+
+  private suspend fun reconcileMessageSendEvent(
+    track: ActiveUploadTrack,
+    event: TdMessageSendEvent,
+  ) {
+    val now = System.currentTimeMillis()
+    if (event.succeeded) {
+      database.cloudIndexDao().updateFileMessageRef(
+        id = track.cloudFileId,
+        chatId = event.chatId,
+        newMessageId = event.newMessageId,
+        updatedAtMillis = now,
+      )
+      database.transferTaskDao().updateStatus(
+        id = track.taskId,
+        status = TransferStatus.COMPLETED.name,
+        transferredBytes = track.totalBytes,
+        failureReason = null,
+        updatedAtMillis = now,
+      )
+      cleanupStagedFile(track.stagedFilePath)
+    } else {
+      database.transferTaskDao().updateStatus(
+        id = track.taskId,
+        status = TransferStatus.FAILED.name,
+        transferredBytes = 0L,
+        failureReason = event.errorMessage ?: "Telegram upload failed",
+        updatedAtMillis = now,
+      )
+      cleanupStagedFile(track.stagedFilePath)
+    }
+  }
+
+  private suspend fun recordFailedUploadTask(
+    fileName: String,
+    localPath: String,
+    folderId: String,
+    sizeBytes: Long,
+    message: String,
+    taskId: String = "tx_${UUID.randomUUID()}",
+  ) {
+    val now = System.currentTimeMillis()
+    database.transferTaskDao().upsert(
+      TransferTaskEntity(
+        id = taskId,
+        direction = TransferDirection.UPLOAD.name,
+        fileName = fileName,
+        localUriOrPath = localPath,
+        cloudFolderId = folderId,
+        totalBytes = sizeBytes,
+        transferredBytes = 0L,
+        status = TransferStatus.FAILED.name,
+        failureReason = message,
+        createdAtMillis = now,
+        updatedAtMillis = now,
+      ),
+    )
+  }
+
+  private fun cleanupStagedFile(path: String?) {
+    if (path.isNullOrBlank()) return
+    runCatching {
+      val f = File(path)
+      if (f.parentFile?.absolutePath == stagingDir.absolutePath && f.exists()) {
+        f.delete()
+      }
+    }
+  }
+
+  private data class StagedUriMeta(
+    val stagedFile: File,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+  )
+
+  private suspend fun stageUriToTempFile(
+    uri: Uri,
+    fallbackName: String? = null,
+  ): Result<StagedUriMeta> = withContext(Dispatchers.IO) {
+    runCatching {
+      val resolver = context.contentResolver
+      var name = fallbackName
+      var reportedSize = 0L
+      resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+          if (nameIdx >= 0) name = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: name
+          if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) reportedSize = cursor.getLong(sizeIdx)
+        }
+      }
+      val mimeType = resolver.getType(uri)?.ifBlank { null } ?: "application/octet-stream"
+      val rawName = name?.ifBlank { null } ?: run {
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)?.let { ".$it" }.orEmpty()
+        "upload_${System.currentTimeMillis()}$ext"
+      }
+      val cleanName = rawName.replace('/', '_').replace('\\', '_')
+      stagingDir.mkdirs()
+      val stagedFile = File(stagingDir, "${UUID.randomUUID()}_$cleanName")
+      val input = resolver.openInputStream(uri) ?: error("Unable to open selected file stream")
+      input.use { inStream ->
+        FileOutputStream(stagedFile).use { out ->
+          inStream.copyTo(out)
+        }
+      }
+      val actualSize = stagedFile.length().takeIf { it > 0L } ?: reportedSize
+      StagedUriMeta(
+        stagedFile = stagedFile,
+        displayName = cleanName,
+        mimeType = mimeType,
+        sizeBytes = actualSize,
+      )
+    }
   }
 }

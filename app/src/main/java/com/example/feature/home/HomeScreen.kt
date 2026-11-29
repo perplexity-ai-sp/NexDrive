@@ -1,5 +1,8 @@
 package com.example.feature.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -31,18 +35,24 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,8 +80,10 @@ import com.example.core.designsystem.NexDriveTopHeader
 import com.example.domain.FileCategory
 import com.example.domain.FileNode
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
   viewModel: HomeViewModel,
@@ -84,6 +96,27 @@ fun HomeScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var selectedFile by remember { mutableStateOf<FileNode?>(null) }
+  var showQuickUploadSheet by remember { mutableStateOf(false) }
+
+  val uploadQueuedTemplate = stringResource(R.string.cloud_upload_queued_count)
+  val mediaPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickMultipleVisualMedia(25),
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        showQuickUploadSheet = false
+        viewModel.uploadPickedUris(uris, uploadQueuedTemplate)
+      }
+    }
+  val docPickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+      if (uris.isNotEmpty()) {
+        showQuickUploadSheet = false
+        viewModel.uploadPickedUris(uris, uploadQueuedTemplate)
+      }
+    }
 
   val greetingRes =
     remember {
@@ -93,6 +126,15 @@ fun HomeScreen(
         in 17..20 -> R.string.greeting_evening
         else -> R.string.greeting_night
       }
+    }
+
+  val destinationSubtitle =
+    when {
+      !state.cloudSummary.isAuthenticated -> stringResource(R.string.profile_tdlib_setup)
+      state.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL && state.privateChannelChatId != 0L ->
+        "${stringResource(R.string.cloud_status_ready)} · ${state.privateChannelTitle.ifBlank { stringResource(R.string.cloud_drive_private_channel) }}"
+      else ->
+        "${stringResource(R.string.cloud_status_ready)} · ${stringResource(R.string.cloud_drive_saved_messages)}"
     }
 
   val statusText =
@@ -110,6 +152,31 @@ fun HomeScreen(
         subtitle = statusText,
         onOpenSettings = onNavigateSettings,
       )
+    }
+
+    state.feedbackMessage?.let { msg ->
+      item {
+        Surface(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+          shape = RoundedCornerShape(16.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = msg,
+              style = MaterialTheme.typography.bodyMedium,
+              modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = viewModel::clearFeedback) {
+              Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cloud_close), modifier = Modifier.size(18.dp))
+            }
+          }
+        }
+      }
     }
 
     // Profile & Global Search Bar
@@ -183,11 +250,11 @@ fun HomeScreen(
                     style = MaterialTheme.typography.titleLarge,
                   )
                   Text(
-                    text =
-                      if (state.cloudSummary.isAuthenticated) stringResource(R.string.cloud_status_ready)
-                      else stringResource(R.string.profile_tdlib_setup),
+                    text = destinationSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                   )
                 }
               }
@@ -226,7 +293,10 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Button(
-                onClick = onNavigateCloud,
+                onClick = {
+                  if (state.cloudSummary.isAuthenticated) showQuickUploadSheet = true
+                  else onNavigateCloud()
+                },
                 shape = RoundedCornerShape(14.dp),
                 colors =
                   ButtonDefaults.buttonColors(
@@ -422,6 +492,65 @@ fun HomeScreen(
       },
       onDismiss = { selectedFile = null },
     )
+  }
+
+  if (showQuickUploadSheet) {
+    ModalBottomSheet(onDismissRequest = { showQuickUploadSheet = false }) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.home_quick_upload_title),
+          style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+          text =
+            when {
+              state.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL && state.privateChannelChatId != 0L ->
+                stringResource(R.string.cloud_dest_channel_linked_info, state.privateChannelTitle)
+              state.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL ->
+                stringResource(R.string.cloud_dest_channel_none_info)
+              else ->
+                stringResource(R.string.cloud_dest_saved_messages_info)
+            },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+          onClick = {
+            mediaPickerLauncher.launch(
+              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+            )
+          },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("home_quick_upload_media"),
+        ) {
+          Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(stringResource(R.string.cloud_upload_photos_videos))
+        }
+        OutlinedButton(
+          onClick = { docPickerLauncher.launch(arrayOf("*/*")) },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("home_quick_upload_files"),
+        ) {
+          Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(stringResource(R.string.cloud_upload_files))
+        }
+        TextButton(
+          onClick = {
+            showQuickUploadSheet = false
+            onNavigateCloud()
+          },
+          modifier = Modifier.align(Alignment.End),
+        ) {
+          Text(stringResource(R.string.home_quick_upload_open_cloud))
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+    }
   }
 }
 
