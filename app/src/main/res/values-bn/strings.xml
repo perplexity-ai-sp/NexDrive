@@ -35,7 +35,7 @@
     <string name="home_recent_files_title">সাম্প্রতিক ফাইল</string>
     <string name="home_favorites_title">প্রিয় ফাইল</string>
     <string name="home_recent_activities_title">সাম্প্রতিক কার্যক্রম</string>
-    <string name="home_no_recent_files">এখনো কোনো ফাইল ইন্ডেক্স হয়নি। ফাইলস ট্যাব থেকে ফোল্ডার অনুমতি দিন বা ওয়ার্কস্পেসে ফোল্ডার তৈরি করুন।</string>
+    <string name="home_no_recent_files">এখনো কোনো সাম্প্রতিক ফাইল নেই। ফাইল ট্যাব থেকে ফাইল দেখুন বা ফোল্ডার যোগ করুন।</string>
     <string name="home_no_favorites">দ্রুত খুঁজে পেতে যেকোনো ফাইলে স্টার দিন।</string>
     <string name="home_no_activities">এখনো কোনো ট্রান্সফার বা সিঙ্ক কার্যক্রম রেকর্ড হয়নি।</string>
 
@@ -63,9 +63,9 @@
     <string name="files_toggle_grid">গ্রিড ভিউ</string>
     <string name="files_toggle_list">লিস্ট ভিউ</string>
     <string name="files_permission_title">আপনার স্টোরেজ যুক্ত করুন</string>
-    <string name="files_permission_desc">NexDrive অপ্রয়োজনীয় পারমিশন ছাড়াই Android Storage Access Framework (SAF) ব্যবহার করে ইন্টারনাল ফোল্ডার, SD কার্ড ও USB OTG ড্রাইভ ব্রাউজ করে।</string>
+    <string name="files_permission_desc">ফোনের কোন ফোল্ডার, SD কার্ড বা USB ড্রাইভ দেখতে চান তা নির্বাচন করুন।</string>
     <string name="files_empty_folder_title">এই ফোল্ডারটি খালি</string>
-    <string name="files_empty_folder_desc">নতুন ফোল্ডার তৈরি করুন, Android Photo Picker দিয়ে মিডিয়া আনুন অথবা অন্য ফোল্ডার বেছে নিন।</string>
+    <string name="files_empty_folder_desc">নতুন ফোল্ডার তৈরি করুন অথবা ডিভাইস থেকে ছবি ও ফাইল আনুন।</string>
     <string name="files_error_title">ফোল্ডার পড়া যায়নি</string>
     <string name="files_retry">আবার চেষ্টা করুন</string>
     <string name="files_refresh">রিফ্রেশ</string>
@@ -89,17 +89,8 @@
     <string name="cloud_status_disconnected">সংযুক্ত নয়</string>
     <string name="cloud_status_connecting">সংযোগ হচ্ছে</string>
     <string name="cloud_status_ready">সংযুক্ত</string>
-    <string name="cloud_native_missing_title">TDLib নেটিভ বাইনারি প্রয়োজন</string>
-    <string name="cloud_native_missing_desc">অফিশিয়াল Telegram TDLib চালানোর জন্য jniLibs/-এ কম্পাইলকৃত C++ নেটিভ লাইব্রেরি (libtdjni.so) প্রয়োজন। NexDrive কখনোই ভুয়া সেশন বা নকল ক্লাউড ডাটা দেখায় না।</string>
-    <string name="cloud_native_abis">সমর্থিত ABI: %1$s</string>
-    <string name="cloud_creds_title">টেলিগ্রাম API ক্রেডেনশিয়াল</string>
-    <string name="cloud_creds_desc">my.telegram.org থেকে আপনার api_id ও api_hash লিখুন, অথবা BuildConfig ফলব্যাক হিসেবে AI Studio Secrets (.env)-এ সেট করুন।</string>
-    <string name="cloud_api_id_label">API ID</string>
-    <string name="cloud_api_hash_label">API Hash</string>
-    <string name="cloud_save_creds">ক্রেডেনশিয়াল সংরক্ষণ করুন</string>
-    <string name="cloud_cred_source_user">উৎস: এনক্রিপ্টেড লোকাল স্টোর</string>
-    <string name="cloud_cred_source_buildconfig">উৎস: BuildConfig ফলব্যাক</string>
-    <string name="cloud_cred_source_none">উৎস: কনফিগার করা হয়নি</string>
+    <string name="cloud_service_unavailable_title">ক্লাউড সেবা প্রস্তুত নয়</string>
+    <string name="cloud_service_unavailable_desc">এই ভার্সনে টেলিগ্রাম ক্লাউড চালু নেই। অনুগ্রহ করে অ্যাপের নতুন আপডেট ইনস্টল করুন।</string>
     <string name="cloud_auth_phone_title">টেলিগ্রামে সাইন-ইন করুন</string>
     <string name="cloud_phone_label">ফোন নম্বর (+কান্ট্রি কোডসহ)</string>
     <string name="cloud_send_code">এগিয়ে যান</string>
@@ -108,11 +99,11 @@
     <string name="cloud_password_label">২-স্তরের পাসওয়ার্ড</string>
     <string name="cloud_verify_password">অ্যাকাউন্ট আনলক করুন</string>
     <string name="cloud_logout">সাইন-আউট</string>
-    <string name="cloud_privacy_note">সতর্কতা: সাধারণ টেলিগ্রাম ক্লাউড চ্যাট ডিফল্টভাবে এন্ড-টু-এন্ড এনক্রিপ্টেড নয়। সংবেদনশীল ফাইলের জন্য NexDrive-এর AES-256-GCM এনক্রিপশন ব্যবহার করুন।</string>
-    <string name="cloud_folders_title">ইন্ডেক্সকৃত ক্লাউড ফোল্ডার</string>
-    <string name="cloud_new_folder">নতুন ক্লাউড ফোল্ডার</string>
-    <string name="cloud_empty_folders">এখনো কোনো ক্লাউড ফোল্ডার ইন্ডেক্স হয়নি। লজিক্যাল ড্রাইভ সিঙ্ক করতে TDLib যুক্ত করুন।</string>
-    <string name="cloud_folder_notice">টেলিগ্রাম নেটিভ ফাইলসিস্টেম নয় বরং মেসেজ মডেল ব্যবহার করে; NexDrive TDLib-উপযোগী ফোল্ডার ইন্ডেক্স পরিচালনা করে।</string>
+    <string name="cloud_privacy_note">আপনার ফাইল আপনার টেলিগ্রাম অ্যাকাউন্টেই সংরক্ষিত থাকে। অতিরিক্ত নিরাপত্তার জন্য টুলস থেকে ফাইল এনক্রিপ্ট করতে পারেন।</string>
+    <string name="cloud_folders_title">ক্লাউড ফোল্ডার</string>
+    <string name="cloud_new_folder">নতুন ফোল্ডার</string>
+    <string name="cloud_empty_folders">আপনার ছবি ও ফাইল সুন্দরভাবে সাজিয়ে রাখতে এখানে ফোল্ডার তৈরি করুন।</string>
+    <string name="cloud_folder_notice">সুন্দর ফোল্ডারে আপনার ক্লাউড ফাইল গুছিয়ে রাখুন।</string>
 
     <!-- Search Screen -->
     <string name="search_title">সার্চ</string>
@@ -132,26 +123,26 @@
     <string name="tools_title">স্টোরেজ ও টুলস</string>
     <string name="tools_analyzer_title">স্টোরেজ বিশ্লেষক</string>
     <string name="tools_analyzer_desc">মোট %1$s · ব্যবহৃত %2$s · অ্যাপ ক্যাশ %3$s</string>
-    <string name="tools_clear_cache">অ্যাপ ক্যাশ পরিষ্কার করুন</string>
+    <string name="tools_clear_cache">ক্যাশ পরিষ্কার করুন</string>
     <string name="tools_cache_cleared">অ্যাপ ক্যাশ থেকে %1$s পরিষ্কার করা হয়েছে</string>
     <string name="tools_section_cleanup">ক্লিনআপ ও বিশ্লেষণ</string>
     <string name="tools_section_vault">সিঙ্ক, ব্যাকআপ ও নিরাপত্তা</string>
     <string name="tool_large_files">বড় ফাইল খুঁজুন</string>
-    <string name="tool_large_files_desc">ইন্ডেক্সে ১০ MB বা বড় ফাইলসমূহ</string>
-    <string name="tool_duplicates">ডুপ্লিকেট ফাইন্ডার (SHA-256)</string>
-    <string name="tool_duplicates_desc">ফাইলের আকার ও SHA-256 যাচাই</string>
-    <string name="tool_recycle_bin">লোকাল রিসাইকেল বিন</string>
-    <string name="tool_recycle_bin_desc">%1$dটি পুনরুদ্ধারযোগ্য লোকাল ফাইল</string>
+    <string name="tool_large_files_desc">ডিভাইসে ১০ MB বা বড় ফাইলসমূহ</string>
+    <string name="tool_duplicates">ডুপ্লিকেট ফাইল খুঁজুন</string>
+    <string name="tool_duplicates_desc">একই ফাইলের অতিরিক্ত কপি সরান</string>
+    <string name="tool_recycle_bin">রিসাইকেল বিন</string>
+    <string name="tool_recycle_bin_desc">%1$dটি পুনরুদ্ধারযোগ্য আইটেম</string>
     <string name="tool_empty_folders">খালি ফোল্ডার</string>
-    <string name="tool_empty_folders_desc">SAF ফোল্ডারে খালি ডিরেক্টরি স্ক্যান</string>
+    <string name="tool_empty_folders_desc">খালি ফোল্ডার খুঁজে পরিষ্কার করুন</string>
     <string name="tool_archive_manager">আর্কাইভ ম্যানেজার</string>
-    <string name="tool_archive_manager_desc">ZIP, TAR ও 7Z এক্সট্র্যাকশন পাইপলাইন</string>
+    <string name="tool_archive_manager_desc">ZIP, TAR ও 7Z ফাইল খুলুন ও এক্সট্র্যাক্ট করুন</string>
     <string name="tool_smart_gallery">স্মার্ট গ্যালারি</string>
-    <string name="tool_smart_gallery_desc">ছবি, ভিডিও ও অন-ডিভাইস টাইমলাইন</string>
+    <string name="tool_smart_gallery_desc">ছবি, ভিডিও ও টাইমলাইন ভিউ</string>
     <string name="tool_auto_backup">অটোমেটিক ব্যাকআপ</string>
-    <string name="tool_auto_backup_desc">অপ্ট-ইন Wi-Fi / চার্জিং WorkManager সিঙ্ক</string>
-    <string name="tool_security_vault">নিরাপত্তা ও এনক্রিপশন</string>
-    <string name="tool_security_vault_desc">বায়োমেট্রিক লক ও AES-256-GCM ভল্ট</string>
+    <string name="tool_auto_backup_desc">Wi-Fi বা চার্জিং অবস্থায় অটো ব্যাকআপ</string>
+    <string name="tool_security_vault">সিকিউরিটি ভল্ট</string>
+    <string name="tool_security_vault_desc">পিন, বায়োমেট্রিক লক ও ফাইল এনক্রিপশন</string>
     <string name="tools_phase_badge_ready">সক্রিয়</string>
     <string name="tools_phase_badge_next">ধাপ %1$d</string>
 
@@ -163,25 +154,27 @@
     <string name="settings_theme_light">লাইট</string>
     <string name="settings_theme_dark">ডার্ক</string>
     <string name="settings_dynamic_color">Material You ডাইনামিক কালার</string>
-    <string name="settings_dynamic_color_desc">Android 12+-এ ওয়ালপেপার অনুযায়ী রঙ বদলাবে (বন্ধ থাকলে NexDrive মনোক্রোম থাকবে)</string>
+    <string name="settings_dynamic_color_desc">Android 12+-এ ওয়ালপেপার অনুযায়ী রঙ বদলাবে</string>
     <string name="settings_language">ভাষা</string>
     <string name="settings_lang_system">সিস্টেম ডিফল্ট</string>
     <string name="settings_lang_english">English</string>
     <string name="settings_lang_bengali">বাংলা (Bengali)</string>
-    <string name="settings_storage_section">স্টোরেজ ও পারমিশন</string>
-    <string name="settings_saf_roots">অনুমোদিত SAF ফোল্ডার (%1$d)</string>
+    <string name="settings_storage_section">স্টোরেজ ও ফোল্ডার</string>
+    <string name="settings_saf_roots">ফোনের ফোল্ডার (%1$d)</string>
+    <string name="settings_saf_roots_empty">এখনো কোনো অতিরিক্ত ফোল্ডার যোগ করা হয়নি। প্রয়োজনে ফাইল ট্যাব থেকে যোগ করুন।</string>
     <string name="settings_saf_revoke">সরান</string>
     <string name="settings_default_view">ডিফল্ট ফাইল লেআউট</string>
     <string name="settings_view_list">লিস্ট</string>
     <string name="settings_view_grid">গ্রিড</string>
-    <string name="settings_cache_section">ক্যাশ ও ডায়াগনস্টিকস</string>
+    <string name="settings_cache_section">স্টোরেজ ক্যাশ</string>
     <string name="settings_app_cache">অ্যাপ ক্যাশ: %1$s</string>
-    <string name="settings_logs_title">ডায়াগনস্টিক লগ (সংবেদনশীল তথ্য গোপন)</string>
+    <string name="settings_diagnostics_toggle">টেকনিক্যাল ডায়াগনস্টিকস</string>
+    <string name="settings_logs_title">ডায়াগনস্টিক লগ</string>
     <string name="settings_logs_empty">এখনো কোনো ডায়াগনস্টিক লগ নেই।</string>
-    <string name="settings_about_section">সম্পর্কে ও ওপেন সোর্স</string>
+    <string name="settings_about_section">NexDrive সম্পর্কে</string>
     <string name="settings_version">NexDrive v%1$s</string>
-    <string name="settings_licenses">ওপেন-সোর্স লাইসেন্স</string>
-    <string name="settings_licenses_desc">Kotlin, Jetpack Compose, Material 3, Room, Coil, DataStore, DocumentFile, TDLib JNI Boundary</string>
+    <string name="settings_licenses">ব্যবহৃত প্রযুক্তি</string>
+    <string name="settings_licenses_desc">Kotlin, Jetpack Compose, Material 3, Room, Coil, DataStore, Telegram TDLib</string>
     <string name="settings_privacy_summary">গোপনীয়তা-প্রথম: কোনো অ্যানালিটিক্স নেই, কোনো হার্ডকোডেড কী নেই এবং সংবেদনশীল ডাটা স্বয়ংক্রিয়ভাবে রেডাক্ট করা হয়।</string>
 
     <!-- Phase 2: Local File Operations -->
@@ -222,7 +215,7 @@
 
     <!-- Redesigned Cloud Onboarding -->
     <string name="cloud_hero_title">আপনার টেলিগ্রাম,\nএখন ক্লাউড ড্রাইভ।</string>
-    <string name="cloud_hero_subtitle">আপনার ফোন নম্বর ও টেলিগ্রাম কোড দিয়ে একবার সাইন-ইন করুন। ফাইল থাকবে আপনার নিজের টেলিগ্রাম অ্যাকাউন্টে — NexDrive ফোল্ডার গুছিয়ে রাখবে।</string>
+    <string name="cloud_hero_subtitle">আপনার ফোন নম্বর দিয়ে একবার সাইন-ইন করুন। ছবি ও ফাইল আপনার নিজের টেলিগ্রাম অ্যাকাউন্টেই সুরক্ষিত থাকবে।</string>
     <string name="cloud_perk_private_title">ব্যক্তিগত ও সুরক্ষিত</string>
     <string name="cloud_perk_private_desc">শুধুমাত্র আপনার টেলিগ্রাম সেশনই এই ফাইল দেখতে পাবে</string>
     <string name="cloud_perk_everywhere_title">সব ডিভাইসে ব্যবহারযোগ্য</string>
@@ -230,43 +223,41 @@
     <string name="cloud_perk_storage_title">পার্সোনাল স্টোরেজ</string>
     <string name="cloud_perk_storage_desc">টেলিগ্রামের নিজস্ব অ্যাকাউন্ট স্টোরেজ নীতিমালা অনুযায়ী চলে</string>
     <string name="cloud_connect_cta">টেলিগ্রাম যুক্ত করুন</string>
-    <string name="cloud_configure_api_btn">API ক্রেডেনশিয়াল ও ডায়াগনস্টিকস</string>
     <string name="cloud_back_to_intro">ফিরে যান</string>
 
-    <!-- Phase 3: Cloud Drive, Folders, Sync & TDLib Guide -->
-    <string name="cloud_drive_saved_messages">সেভড মেসেজ ইন্ডেক্স</string>
-    <string name="cloud_drive_private_channel">প্রাইভেট ক্লাউড চ্যানেল</string>
+    <!-- Phase 3: Cloud Drive, Folders & Sync -->
+    <string name="cloud_drive_saved_messages">সেভড মেসেজ</string>
+    <string name="cloud_drive_private_channel">প্রাইভেট চ্যানেল</string>
     <string name="cloud_sync_now">সিঙ্ক করুন</string>
-    <string name="cloud_sync_idle">ইন্ডেক্স প্রস্তুত</string>
-    <string name="cloud_sync_awaiting_tdlib">libtdjni.so প্রয়োজন</string>
-    <string name="cloud_sync_error">সিঙ্ক সেটআপ প্রয়োজন</string>
-    <string name="cloud_sync_last">সর্বশেষ যাচাই: %1$s</string>
+    <string name="cloud_sync_idle">সিঙ্ক সম্পন্ন</string>
+    <string name="cloud_sync_awaiting_tdlib">যুক্ত নয়</string>
+    <string name="cloud_sync_error">আবার সিঙ্ক করুন</string>
+    <string name="cloud_sync_last">সর্বশেষ সিঙ্ক: %1$s</string>
     <string name="cloud_sync_never">এখনো সিঙ্ক হয়নি</string>
-    <string name="cloud_root_breadcrumb">ক্লাউড রুট</string>
+    <string name="cloud_root_breadcrumb">সব ফোল্ডার</string>
     <string name="cloud_folder_create_title">ক্লাউড ফোল্ডার তৈরি করুন</string>
     <string name="cloud_folder_name_hint">ফোল্ডারের নাম</string>
     <string name="cloud_folder_color_label">ফোল্ডারের রঙ</string>
     <string name="cloud_folder_icon_label">ফোল্ডার আইকন</string>
     <string name="cloud_folder_rename_title">ক্লাউড ফোল্ডারের নাম পরিবর্তন</string>
     <string name="cloud_folder_delete_title">\"%1$s\" মুছে ফেলবেন?</string>
-    <string name="cloud_folder_delete_desc">এটি শুধুমাত্র লজিক্যাল ফোল্ডার এবং লোকাল ইন্ডেক্স সরাবে। আপনার টেলিগ্রাম অ্যাকাউন্টের মূল মেসেজ মুছে যাবে না।</string>
-    <string name="cloud_folder_created">%1$s ক্লাউড ফোল্ডার তৈরি হয়েছে</string>
+    <string name="cloud_folder_delete_desc">এটি NexDrive থেকে ফোল্ডারটি সরাবে। আপনার টেলিগ্রাম অ্যাকাউন্টের মূল ফাইলগুলো নিরাপদ থাকবে।</string>
+    <string name="cloud_folder_created">%1$s ফোল্ডার তৈরি হয়েছে</string>
     <string name="cloud_folder_renamed">ফোল্ডারের নাম পরিবর্তন করে %1$s করা হয়েছে</string>
-    <string name="cloud_folder_deleted">ইন্ডেক্স থেকে ক্লাউড ফোল্ডার সরানো হয়েছে</string>
-    <string name="cloud_files_section_title">ইন্ডেক্সকৃত ক্লাউড ফাইল</string>
-    <string name="cloud_files_empty">এই ফোল্ডারে এখনো কোনো ক্লাউড ফাইল নেই। TDLib যুক্ত করে ফাইল আপলোড করলে এখানে দেখা যাবে।</string>
-    <string name="cloud_transfers_title">ট্রান্সফার কিউ</string>
-    <string name="cloud_transfers_empty">বর্তমানে কোনো আপলোড বা ডাউনলোড কিউতে নেই।</string>
+    <string name="cloud_folder_deleted">ফোল্ডার সরানো হয়েছে</string>
+    <string name="cloud_files_section_title">আপনার ফাইল</string>
+    <string name="cloud_files_empty">এই ফোল্ডারে এখনো কোনো ফাইল নেই। উপরের বাটন থেকে ছবি, ভিডিও বা ফাইল আপলোড করুন।</string>
+    <string name="cloud_transfers_title">ট্রান্সফারসমূহ</string>
+    <string name="cloud_transfers_empty">বর্তমানে কোনো আপলোড বা ডাউনলোড চলছে না।</string>
     <string name="cloud_transfer_dismiss">সরান</string>
-    <string name="cloud_tdlib_guide_btn">TDLib নেটিভ সেটআপ গাইড</string>
-    <string name="cloud_tdlib_guide_title">অফিশিয়াল TDLib নেটিভ বাইনারি ইনস্টলেশন</string>
-    <string name="cloud_tdlib_guide_step1">১. GitHub রিপোজিটরির scripts/setup_tdlib_android.sh ব্যবহার করে libtdjni.so ও org.drinkless.tdlib বাইন্ডিং বিল্ড করুন।</string>
-    <string name="cloud_tdlib_guide_step2">২. শেয়ার্ড লাইব্রেরিগুলো app/src/main/jniLibs/arm64-v8a/, armeabi-v7a/ এবং x86_64/ ফোল্ডারে রাখুন।</string>
-    <string name="cloud_tdlib_guide_step3">৩. APK পুনরায় বিল্ড করুন এবং my.telegram.org থেকে পাওয়া api_id ও api_hash দিয়ে লগইন করুন।</string>
-    <string name="cloud_tdlib_session_path">সেশন DB পাথ: %1$s</string>
-    <string name="cloud_tdlib_session_recovery">সংরক্ষিত সেশন binlog: %1$s</string>
-    <string name="cloud_yes">পাওয়া গেছে</string>
-    <string name="cloud_no">পাওয়া যায়নি</string>
+    <string name="transfer_status_queued">অপেক্ষমাণ</string>
+    <string name="transfer_status_running">ট্রান্সফার হচ্ছে…</string>
+    <string name="transfer_status_paused">বিরতি</string>
+    <string name="transfer_status_completed">সম্পন্ন</string>
+    <string name="transfer_status_failed">ব্যর্থ</string>
+    <string name="transfer_status_cancelled">বাতিল</string>
+    <string name="cloud_channel_type_private">প্রাইভেট টেলিগ্রাম চ্যানেল</string>
+    <string name="cloud_channel_type_public">টেলিগ্রাম চ্যানেল</string>
     <string name="cloud_close">বন্ধ করুন</string>
 
     <!-- Phase 4: Transfer Engine & Automatic Backup -->
@@ -364,9 +355,9 @@
     <string name="cloud_upload_queued_count">%1$dটি ফাইল টেলিগ্রাম ক্লাউডে আপলোড হয়েছে</string>
     <string name="cloud_uploading_progress">টেলিগ্রামে আপলোড হচ্ছে…</string>
     <string name="cloud_download_started">%1$s ডাউনলোডস ফোল্ডারে সেভ হয়েছে</string>
-    <string name="cloud_dest_saved_messages_info">সংরক্ষণের স্থান: Telegram → Saved Messages (অরিজিনাল কোয়ালিটি ফাইল)</string>
-    <string name="cloud_dest_channel_linked_info">সংরক্ষণের স্থান প্রাইভেট চ্যানেল: %1$s</string>
-    <string name="cloud_dest_channel_none_info">এখনো কোনো প্রাইভেট ক্লাউড চ্যানেল যুক্ত করা হয়নি। নিচে তৈরি বা বাছাই করুন।</string>
+    <string name="cloud_dest_saved_messages_info">সংরক্ষণের স্থান: টেলিগ্রাম সেভড মেসেজ</string>
+    <string name="cloud_dest_channel_linked_info">সংরক্ষণের স্থান: %1$s</string>
+    <string name="cloud_dest_channel_none_info">আপনার ফাইল আলাদা রাখতে নিচে থেকে একটি প্রাইভেট চ্যানেল তৈরি বা বাছাই করুন।</string>
     <string name="cloud_channel_create_btn">চ্যানেল তৈরি</string>
     <string name="cloud_channel_select_btn">চ্যানেল বাছাই</string>
     <string name="cloud_channel_create_title">প্রাইভেট ক্লাউড চ্যানেল তৈরি করুন</string>

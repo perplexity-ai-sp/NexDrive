@@ -53,9 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.nexdrive.telegram.tdlib.TdChannelInfo
-import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 
 val cloudFolderPalette: List<Long> =
   listOf(
@@ -246,75 +244,6 @@ fun DeleteCloudFolderDialog(
 }
 
 @Composable
-fun TdLibSetupGuideDialog(
-  diagnostics: TdLibDiagnostics?,
-  onDismiss: () -> Unit,
-) {
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.cloud_tdlib_guide_title)) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-          text = stringResource(R.string.cloud_tdlib_guide_step1),
-          style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-          text = stringResource(R.string.cloud_tdlib_guide_step2),
-          style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-          text = stringResource(R.string.cloud_tdlib_guide_step3),
-          style = MaterialTheme.typography.bodySmall,
-        )
-        diagnostics?.let { diag ->
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(
-              modifier = Modifier.padding(10.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Text(
-                text =
-                  stringResource(
-                    R.string.cloud_native_abis,
-                    diag.nativeStatus.supportedAbis.joinToString(", ").ifBlank { "arm64-v8a" },
-                  ),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-              )
-              Text(
-                text =
-                  stringResource(
-                    R.string.cloud_tdlib_session_recovery,
-                    if (diag.hasPersistedSessionDb) stringResource(R.string.cloud_yes)
-                    else stringResource(R.string.cloud_no),
-                  ),
-                style = MaterialTheme.typography.labelSmall,
-              )
-              if (diag.sessionDirectoryPath.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                  text = stringResource(R.string.cloud_tdlib_session_path, diag.sessionDirectoryPath),
-                  style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                )
-              }
-            }
-          }
-        }
-      }
-    },
-    confirmButton = {
-      Button(onClick = onDismiss) {
-        Text(stringResource(R.string.cloud_close))
-      }
-    },
-  )
-}
-
-@Composable
 fun CreatePrivateChannelDialog(
   onDismiss: () -> Unit,
   onCreate: (String) -> Unit,
@@ -413,8 +342,12 @@ fun SelectPrivateChannelDialog(
                   Column(modifier = Modifier.weight(1f)) {
                     Text(text = ch.title, style = MaterialTheme.typography.titleSmall)
                     Text(
-                      text = if (ch.isPrivate) "Private · ${ch.chatId}" else "Channel · ${ch.chatId}",
-                      style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                      text =
+                        stringResource(
+                          if (ch.isPrivate) R.string.cloud_channel_type_private
+                          else R.string.cloud_channel_type_public,
+                        ),
+                      style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }

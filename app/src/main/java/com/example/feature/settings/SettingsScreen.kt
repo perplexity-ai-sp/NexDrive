@@ -1,6 +1,8 @@
 package com.example.feature.settings
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -230,19 +234,28 @@ fun SettingsScreen(
             text = stringResource(R.string.settings_saf_roots, state.safRoots.size),
             style = MaterialTheme.typography.titleMedium,
           )
-          state.safRoots.forEach { root ->
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = root.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-              )
-              TextButton(onClick = { viewModel.removeSafRoot(context, root.uriString) }) {
-                Text(stringResource(R.string.settings_saf_revoke))
+          if (state.safRoots.isEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = stringResource(R.string.settings_saf_roots_empty),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            state.safRoots.forEach { root ->
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = root.displayName,
+                  style = MaterialTheme.typography.bodyMedium,
+                  modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { viewModel.removeSafRoot(context, root.uriString) }) {
+                  Text(stringResource(R.string.settings_saf_revoke))
+                }
               }
             }
           }
@@ -327,8 +340,9 @@ fun SettingsScreen(
         }
       }
 
-      // Cache & Redacted Diagnostics
+      // Cache & Collapsible Diagnostics
       item {
+        var showDiagnostics by remember { mutableStateOf(false) }
         NexDriveCard(modifier = Modifier.fillMaxWidth()) {
           Text(
             text = stringResource(R.string.settings_cache_section),
@@ -354,36 +368,59 @@ fun SettingsScreen(
           }
           Spacer(modifier = Modifier.height(12.dp))
           HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(6.dp))
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable { showDiagnostics = !showDiagnostics }
+                .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = stringResource(R.string.settings_logs_title),
+              text = stringResource(R.string.settings_diagnostics_toggle),
               style = MaterialTheme.typography.titleMedium,
             )
-            if (state.diagnosticLogs.isNotEmpty()) {
-              TextButton(onClick = viewModel::clearLogs) {
-                Text(stringResource(R.string.search_clear))
-              }
-            }
-          }
-          if (state.diagnosticLogs.isEmpty()) {
-            Text(
-              text = stringResource(R.string.settings_logs_empty),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+              imageVector = if (showDiagnostics) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-          } else {
-            state.diagnosticLogs.take(8).forEach { entry ->
-              Text(
-                text = "[${entry.tag}] ${entry.message}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 2.dp),
-              )
+          }
+          AnimatedVisibility(visible = showDiagnostics) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = stringResource(R.string.settings_logs_title),
+                  style = MaterialTheme.typography.labelLarge,
+                )
+                if (state.diagnosticLogs.isNotEmpty()) {
+                  TextButton(onClick = viewModel::clearLogs) {
+                    Text(stringResource(R.string.search_clear))
+                  }
+                }
+              }
+              if (state.diagnosticLogs.isEmpty()) {
+                Text(
+                  text = stringResource(R.string.settings_logs_empty),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              } else {
+                state.diagnosticLogs.take(8).forEach { entry ->
+                  Text(
+                    text = "[${entry.tag}] ${entry.message}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                  )
+                }
+              }
             }
           }
         }

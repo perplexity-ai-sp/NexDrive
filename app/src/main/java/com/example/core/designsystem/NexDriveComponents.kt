@@ -63,11 +63,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.common.ByteFormatter
 import com.example.domain.FileCategory
@@ -257,11 +260,20 @@ fun FileThumbnail(file: FileNode, modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     if (isLocalImage) {
-      val model =
-        if (file.uriOrPath.startsWith("content://")) Uri.parse(file.uriOrPath)
-        else File(file.uriOrPath)
+      val context = LocalContext.current
+      val request =
+        remember(file.uriOrPath) {
+          val model: Any =
+            if (file.uriOrPath.startsWith("content://")) Uri.parse(file.uriOrPath)
+            else File(file.uriOrPath)
+          ImageRequest.Builder(context)
+            .data(model)
+            .size(128)
+            .crossfade(false)
+            .build()
+        }
       AsyncImage(
-        model = model,
+        model = request,
         contentDescription = file.name,
         contentScale = ContentScale.Crop,
         modifier = Modifier.matchParentSize(),

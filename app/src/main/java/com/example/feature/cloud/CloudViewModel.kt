@@ -22,20 +22,22 @@ import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class CloudViewStage {
   ONBOARDING,
   AUTH_FLOW,
-  API_CONFIG,
 }
 
 data class CloudUiState(
@@ -130,8 +132,15 @@ class CloudViewModel(
         val drive = prefs.activeCloudDrive
 
         val effectiveStage =
-          if (auth is TdAuthorizationState.Ready) CloudViewStage.AUTH_FLOW
-          else requestedStage
+          if (
+            auth is TdAuthorizationState.Ready ||
+              auth is TdAuthorizationState.WaitingCode ||
+              auth is TdAuthorizationState.WaitingPassword
+          ) {
+            CloudViewStage.AUTH_FLOW
+          } else {
+            requestedStage
+          }
 
         val childFolders = dataArgs.folders.filter { it.parentId == currentFolderId }
         val sortedFolders =
@@ -179,9 +188,11 @@ class CloudViewModel(
           feedbackMessage = feedback,
         )
       }
+      .flowOn(Dispatchers.Default)
+      .distinctUntilChanged()
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = CloudUiState(),
       )
 
@@ -192,11 +203,6 @@ class CloudViewModel(
   fun startConnectFlow() {
     feedbackState.value = null
     stageState.value = CloudViewStage.AUTH_FLOW
-  }
-
-  fun openApiConfig() {
-    feedbackState.value = null
-    stageState.value = CloudViewStage.API_CONFIG
   }
 
   fun backToOnboarding() {
@@ -434,21 +440,6 @@ class CloudViewModel(
 
   fun clearFinishedTransfers() {
     viewModelScope.launch { cloudRepository.clearFinishedTransfers() }
-  }
-
-  fun saveCredentials(apiIdText: String, apiHash: String) {
-    val parsedId = apiIdText.trim().toIntOrNull() ?: 0
-    viewModelScope.launch {
-      when (val res = cloudRepository.saveCredentials(parsedId, apiHash)) {
-        is TdOperationResult.Success -> {
-          feedbackState.value = "Telegram API credentials saved securely"
-          stageState.value = CloudViewStage.AUTH_FLOW
-        }
-        is TdOperationResult.Failure -> {
-          feedbackState.value = res.message
-        }
-      }
-    }
   }
 
   fun submitPhone(phone: String) {

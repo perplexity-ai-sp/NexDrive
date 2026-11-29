@@ -18,11 +18,13 @@ import com.example.domain.UserPreferences
 import com.example.domain.ViewLayoutMode
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -157,7 +159,9 @@ class FilesViewModel(
           operationBanner = action.banner,
           previewState = action.preview,
         )
-      }.collect { _uiState.value = it }
+      }
+        .flowOn(Dispatchers.Default)
+        .collect { _uiState.value = it }
     }
     loadDirectory(null, rootLabel = "Workspace")
   }

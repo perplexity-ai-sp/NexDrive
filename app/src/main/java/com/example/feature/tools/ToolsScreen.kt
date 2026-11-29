@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -185,13 +186,11 @@ fun ToolsScreen(
     }
 
     item {
-      val readyBadge = stringResource(R.string.tools_phase_badge_ready)
       Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ToolFeatureCard(
           icon = Icons.Outlined.Storage,
           title = stringResource(R.string.tool_large_files),
           description = stringResource(R.string.tool_large_files_desc),
-          badgeText = readyBadge,
           onClick = {
             viewModel.scanLargeFiles()
             activeSheet = ActiveToolSheet.LARGE_FILES
@@ -202,7 +201,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.DeleteOutline,
           title = stringResource(R.string.tool_recycle_bin),
           description = stringResource(R.string.tool_recycle_bin_desc, state.recycleBinCount),
-          badgeText = readyBadge,
           onClick = { activeSheet = ActiveToolSheet.RECYCLE_BIN },
           testTag = "tool_card_recycle_bin",
         )
@@ -210,7 +208,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.ContentCopy,
           title = stringResource(R.string.tool_duplicates),
           description = stringResource(R.string.tool_duplicates_desc),
-          badgeText = readyBadge,
           onClick = {
             viewModel.scanDuplicates()
             activeSheet = ActiveToolSheet.DUPLICATES
@@ -221,7 +218,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.FolderOff,
           title = stringResource(R.string.tool_empty_folders),
           description = stringResource(R.string.tool_empty_folders_desc),
-          badgeText = readyBadge,
           onClick = {
             viewModel.scanEmptyFolders()
             activeSheet = ActiveToolSheet.EMPTY_FOLDERS
@@ -240,13 +236,11 @@ fun ToolsScreen(
     }
 
     item {
-      val readyBadge = stringResource(R.string.tools_phase_badge_ready)
       Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ToolFeatureCard(
           icon = Icons.Outlined.FolderZip,
           title = stringResource(R.string.tool_archive_manager),
           description = stringResource(R.string.tool_archive_manager_desc),
-          badgeText = readyBadge,
           onClick = { activeSheet = ActiveToolSheet.ARCHIVE_MANAGER },
           testTag = "tool_card_archive_manager",
         )
@@ -254,7 +248,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.PhotoLibrary,
           title = stringResource(R.string.tool_smart_gallery),
           description = stringResource(R.string.tool_smart_gallery_desc),
-          badgeText = readyBadge,
           onClick = { activeSheet = ActiveToolSheet.SMART_GALLERY },
           testTag = "tool_card_smart_gallery",
         )
@@ -262,7 +255,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.Backup,
           title = stringResource(R.string.tool_auto_backup),
           description = stringResource(R.string.tool_auto_backup_desc),
-          badgeText = readyBadge,
           onClick = { activeSheet = ActiveToolSheet.AUTO_BACKUP },
           testTag = "tool_card_auto_backup",
         )
@@ -270,7 +262,6 @@ fun ToolsScreen(
           icon = Icons.Outlined.Security,
           title = stringResource(R.string.tool_security_vault),
           description = stringResource(R.string.tool_security_vault_desc),
-          badgeText = readyBadge,
           onClick = { activeSheet = ActiveToolSheet.SECURITY_VAULT },
           testTag = "tool_card_security_vault",
         )
@@ -445,7 +436,6 @@ private fun ToolFeatureCard(
   icon: ImageVector,
   title: String,
   description: String,
-  badgeText: String,
   onClick: () -> Unit,
   testTag: String,
 ) {
@@ -471,18 +461,11 @@ private fun ToolFeatureCard(
         )
       }
       Spacer(modifier = Modifier.width(8.dp))
-      Surface(
-        shape = RoundedCornerShape(99.dp),
-        color = MaterialTheme.colorScheme.primary,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-      ) {
-        Text(
-          text = badgeText,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onPrimary,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-      }
+      Icon(
+        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

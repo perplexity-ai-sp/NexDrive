@@ -34,8 +34,6 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -56,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +70,7 @@ import com.example.core.common.ByteFormatter
 import com.example.core.designsystem.NexDriveCard
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.core.designsystem.NexDriveTopHeader
+import com.example.core.designsystem.iconForFile
 import com.example.domain.CloudFolderNode
 import com.example.domain.CloudSyncStatus
 import com.example.domain.FileCategory
@@ -94,15 +92,11 @@ fun CloudScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-  var apiIdInput by rememberSaveable { mutableStateOf("") }
-  var apiHashInput by rememberSaveable { mutableStateOf("") }
-
   var showCreateFolderDialog by remember { mutableStateOf(false) }
   var showCreateChannelDialog by remember { mutableStateOf(false) }
   var showChannelPickerDialog by remember { mutableStateOf(false) }
   var folderToRename by remember { mutableStateOf<CloudFolderNode?>(null) }
   var folderToDelete by remember { mutableStateOf<CloudFolderNode?>(null) }
-  var showTdLibGuide by remember { mutableStateOf(false) }
 
   val uploadQueuedTemplate = stringResource(R.string.cloud_upload_queued_count)
   val downloadStartedTemplate = stringResource(R.string.cloud_download_started)
@@ -135,13 +129,18 @@ fun CloudScreen(
   }
 
   val connectionLabel =
-    when (state.connectionState) {
-      TdConnectionState.READY -> stringResource(R.string.cloud_status_ready)
-      TdConnectionState.CONNECTING,
-      TdConnectionState.CONNECTING_TO_PROXY,
-      TdConnectionState.UPDATING -> stringResource(R.string.cloud_status_connecting)
-      TdConnectionState.DISCONNECTED,
-      TdConnectionState.WAITING_FOR_NETWORK -> stringResource(R.string.cloud_status_disconnected)
+    when {
+      state.authState is TdAuthorizationState.Ready &&
+        (state.connectionState == TdConnectionState.READY || state.connectionState == TdConnectionState.UPDATING) ->
+        stringResource(R.string.cloud_status_ready)
+      state.connectionState == TdConnectionState.CONNECTING ||
+        state.connectionState == TdConnectionState.CONNECTING_TO_PROXY ||
+        state.connectionState == TdConnectionState.UPDATING ->
+        stringResource(R.string.cloud_status_connecting)
+      state.connectionState == TdConnectionState.READY ->
+        stringResource(R.string.cloud_status_ready)
+      else ->
+        stringResource(R.string.cloud_status_disconnected)
     }
 
   if (showCreateFolderDialog) {
@@ -200,12 +199,11 @@ fun CloudScreen(
     )
   }
 
-  if (showTdLibGuide) {
-    TdLibSetupGuideDialog(
-      diagnostics = state.diagnostics,
-      onDismiss = { showTdLibGuide = false },
-    )
-  }
+  val showDriveContent =
+    state.authState is TdAuthorizationState.Ready ||
+      state.folders.isNotEmpty() ||
+      state.files.isNotEmpty() ||
+      state.transfers.isNotEmpty()
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -246,69 +244,42 @@ fun CloudScreen(
       }
     }
 
-    when (state.stage) {
-      CloudViewStage.ONBOARDING -> {
-        item {
-          TelegramOnboardingView(
-            credentialSource = state.credentialSource,
-            onConnectClick = viewModel::startConnectFlow,
-            onConfigureApiClick = viewModel::openApiConfig,
-            onOpenGuideClick = { showTdLibGuide = true },
-          )
-        }
+    if (state.authState is TdAuthorizationState.Ready || state.stage == CloudViewStage.AUTH_FLOW) {
+      item {
+        TelegramConnectAuthSection(
+          authState = state.authState,
+          onBackToOnboarding = viewModel::backToOnboarding,
+          onSubmitPhone = viewModel::submitPhone,
+          onSubmitCode = viewModel::submitCode,
+          onSubmitPassword = viewModel::submitPassword,
+          onLogout = viewModel::logout,
+        )
       }
-
-      CloudViewStage.AUTH_FLOW -> {
-        item {
-          TelegramConnectAuthSection(
-            authState = state.authState,
-            onBackToOnboarding = viewModel::backToOnboarding,
-            onOpenApiConfig = viewModel::openApiConfig,
-            onOpenTdLibGuide = { showTdLibGuide = true },
-            onSubmitPhone = viewModel::submitPhone,
-            onSubmitCode = viewModel::submitCode,
-            onSubmitPassword = viewModel::submitPassword,
-            onLogout = viewModel::logout,
-          )
-        }
-      }
-
-      CloudViewStage.API_CONFIG -> {
-        item {
-          TelegramApiConfigSection(
-            credentialSource = state.credentialSource,
-            apiIdInput = apiIdInput,
-            apiHashInput = apiHashInput,
-            onApiIdChange = { apiIdInput = it },
-            onApiHashChange = { apiHashInput = it },
-            onBack = viewModel::backToOnboarding,
-            onSaveCredentials = { viewModel.saveCredentials(apiIdInput, apiHashInput) },
-          )
-        }
+    } else {
+      item {
+        TelegramOnboardingView(
+          onConnectClick = viewModel::startConnectFlow,
+        )
       }
     }
 
-    // Security & Encryption Transparency Notice
-    item {
-      Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-      ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-          Icon(imageVector = Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-          Spacer(modifier = Modifier.width(12.dp))
-          Text(
-            text = stringResource(R.string.cloud_privacy_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    if (showDriveContent) {
+      if (state.authState is TdAuthorizationState.Ready) {
+        item {
+          CloudUploadActionBar(
+            isUploading = state.isUploading,
+            onUploadMedia = {
+              mediaPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+              )
+            },
+            onUploadFiles = {
+              documentPickerLauncher.launch(arrayOf("*/*"))
+            },
           )
         }
       }
-    }
 
-    // Logical Drive Switcher, Active Destination, Direct Upload Bar, Folder Index & Transfer Queue
-    if (state.stage == CloudViewStage.AUTH_FLOW || state.folders.isNotEmpty() || state.files.isNotEmpty()) {
       item {
         CloudDriveAndSyncSection(
           activeDrive = state.activeDrive,
@@ -326,22 +297,6 @@ fun CloudScreen(
           onTriggerSync = viewModel::triggerSync,
           onNewFolder = { showCreateFolderDialog = true },
         )
-      }
-
-      if (state.authState is TdAuthorizationState.Ready) {
-        item {
-          CloudUploadActionBar(
-            isUploading = state.isUploading,
-            onUploadMedia = {
-              mediaPickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-              )
-            },
-            onUploadFiles = {
-              documentPickerLauncher.launch(arrayOf("*/*"))
-            },
-          )
-        }
       }
 
       item {
@@ -448,14 +403,29 @@ fun CloudScreen(
         items(state.files, key = { it.id }) { file ->
           NexDriveCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Outlined.InsertDriveFile, contentDescription = null)
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.size(42.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = iconForFile(isDirectory = false, category = file.category),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
+              }
               Spacer(modifier = Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(text = file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                  text = "${ByteFormatter.format(file.sizeBytes)} · ${file.mimeType}",
+                  text = "${ByteFormatter.format(file.sizeBytes)} · ${ByteFormatter.formatTimestamp(file.updatedAtMillis)}",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
               IconButton(
@@ -511,8 +481,9 @@ fun CloudScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                   Text(text = task.fileName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  val statusText = transferStatusLabel(task.status)
                   Text(
-                    text = task.failureReason ?: "${task.status.name} · ${ByteFormatter.format(task.transferredBytes)} / ${ByteFormatter.format(task.totalBytes)}",
+                    text = task.failureReason ?: "$statusText · ${ByteFormatter.format(task.transferredBytes)} / ${ByteFormatter.format(task.totalBytes)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (task.status == TransferStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -775,7 +746,7 @@ private fun CloudBreadcrumbsAndFilters(
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        item {
+        item(key = "cloud_crumb_root") {
           Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -809,35 +780,35 @@ private fun CloudBreadcrumbsAndFilters(
       contentPadding = PaddingValues(horizontal = 20.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item {
+      item(key = "cloud_filter_all") {
         FilterChip(
           selected = categoryFilter == null,
           onClick = { onSelectCategory(null) },
           label = { Text(stringResource(R.string.files_filter_all)) },
         )
       }
-      item {
+      item(key = "cloud_filter_docs") {
         FilterChip(
           selected = categoryFilter == FileCategory.DOCUMENTS,
           onClick = { onSelectCategory(if (categoryFilter == FileCategory.DOCUMENTS) null else FileCategory.DOCUMENTS) },
           label = { Text(stringResource(R.string.cat_documents)) },
         )
       }
-      item {
+      item(key = "cloud_filter_images") {
         FilterChip(
           selected = categoryFilter == FileCategory.IMAGES,
           onClick = { onSelectCategory(if (categoryFilter == FileCategory.IMAGES) null else FileCategory.IMAGES) },
           label = { Text(stringResource(R.string.cat_images)) },
         )
       }
-      item {
+      item(key = "cloud_sort_name") {
         FilterChip(
           selected = sortField == SortField.NAME,
           onClick = { onSelectSort(SortField.NAME) },
           label = { Text(stringResource(R.string.files_sort_name)) },
         )
       }
-      item {
+      item(key = "cloud_sort_date") {
         FilterChip(
           selected = sortField == SortField.DATE,
           onClick = { onSelectSort(SortField.DATE) },
@@ -847,3 +818,14 @@ private fun CloudBreadcrumbsAndFilters(
     }
   }
 }
+
+@Composable
+private fun transferStatusLabel(status: TransferStatus): String =
+  when (status) {
+    TransferStatus.QUEUED -> stringResource(R.string.transfer_status_queued)
+    TransferStatus.RUNNING -> stringResource(R.string.transfer_status_running)
+    TransferStatus.PAUSED -> stringResource(R.string.transfer_status_paused)
+    TransferStatus.COMPLETED -> stringResource(R.string.transfer_status_completed)
+    TransferStatus.FAILED -> stringResource(R.string.transfer_status_failed)
+    TransferStatus.CANCELLED -> stringResource(R.string.transfer_status_cancelled)
+  }

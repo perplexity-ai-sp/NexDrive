@@ -101,12 +101,18 @@ class CloudRepositoryImpl(
   private val activeByTdFileId = ConcurrentHashMap<Int, ActiveUploadTrack>()
   private val activeByMessageKey = ConcurrentHashMap<String, ActiveUploadTrack>()
   private val earlySendEvents = ConcurrentHashMap<String, TdMessageSendEvent>()
+  private val lastProgressPersistMs = ConcurrentHashMap<String, Long>()
 
   init {
     scope.launch {
       tdLibBoundary.uploadProgressEvents.collect { event ->
         val track = activeByTdFileId[event.telegramFileId] ?: return@collect
         val now = System.currentTimeMillis()
+        val lastWrite = lastProgressPersistMs[track.taskId] ?: 0L
+        if (!event.isUploadingCompleted && now - lastWrite < 250L) {
+          return@collect
+        }
+        lastProgressPersistMs[track.taskId] = now
         val existingTask = database.transferTaskDao().getTaskById(track.taskId)
         if (existingTask != null && existingTask.status != TransferStatus.FAILED.name && existingTask.status != TransferStatus.CANCELLED.name) {
           val total = track.totalBytes.coerceAtLeast(event.totalBytes)
@@ -133,6 +139,7 @@ class CloudRepositoryImpl(
           return@collect
         }
         activeByTdFileId.remove(event.telegramFileId)
+        lastProgressPersistMs.remove(track.taskId)
         reconcileMessageSendEvent(track, event)
       }
     }
@@ -423,6 +430,9 @@ class CloudRepositoryImpl(
     driveType: TdLogicalDriveType,
   ): TdOperationResult<Int> {
     if (uris.isEmpty()) return TdOperationResult.Failure(400, "No files selected")
+    if (tdLibBoundary.authorizationState.value !is TdAuthorizationState.Ready) {
+      return TdOperationResult.Failure(401, "Connect your Telegram account first")
+    }
     val targetChatId =
       when (val chatRes = resolveTargetChatId(driveType)) {
         is TdOperationResult.Success -> chatRes.data
@@ -798,6 +808,8 @@ class CloudRepositoryImpl(
         failureReason = event.errorMessage ?: "Telegram upload failed",
         updatedAtMillis = now,
       )
+      database.cloudIndexDao().deleteFile(track.cloudFileId)
+      syncFolderItemCount(track.folderId)
       cleanupStagedFile(track.stagedFilePath)
     }
   }

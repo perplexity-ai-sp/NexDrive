@@ -13,11 +13,14 @@ import com.example.domain.PreferencesRepository
 import com.example.domain.StorageRepository
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -79,9 +82,11 @@ class HomeViewModel(
           feedbackMessage = feedback,
         )
       }
+      .flowOn(Dispatchers.Default)
+      .distinctUntilChanged()
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = HomeUiState(),
       )
 

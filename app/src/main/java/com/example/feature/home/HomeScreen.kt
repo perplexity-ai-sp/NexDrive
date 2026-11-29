@@ -386,7 +386,7 @@ fun HomeScreen(
               contentPadding = PaddingValues(horizontal = 20.dp),
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              items(FileCategory.entries) { category ->
+              items(FileCategory.entries, key = { it.name }) { category ->
                 val count = overview.categoryCounts[category]?.fileCount ?: 0
                 CategoryQuickCard(
                   category = category,

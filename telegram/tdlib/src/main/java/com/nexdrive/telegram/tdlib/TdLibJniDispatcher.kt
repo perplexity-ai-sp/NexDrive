@@ -284,12 +284,19 @@ internal class TdLibJniDispatcher {
       )
     }
     val localFile = File(request.localPath)
-    if (!localFile.exists() || !localFile.isFile) {
-      return TdOperationResult.Failure(code = 404, message = "Local file not found for upload")
+    if (!localFile.exists() || !localFile.isFile || !localFile.canRead() || localFile.length() <= 0L) {
+      return TdOperationResult.Failure(code = 404, message = "Selected file is empty or unreadable")
     }
 
     val targetChatId =
       if (request.targetChatId != 0L) {
+        val getChatFn =
+          instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChat") { obj ->
+            setFieldIfPresent(obj, "chatId", request.targetChatId)
+          }
+        if (getChatFn != null) {
+          sendAwait(getChatFn, timeoutMs = 10_000L)
+        }
         request.targetChatId
       } else {
         val userId = resolveSelfUserId()
@@ -312,10 +319,7 @@ internal class TdLibJniDispatcher {
         setFieldIfPresent(obj, "path", localFile.absolutePath)
       } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build InputFileLocal")
 
-    val formattedCaption =
-      instantiateTdObject("org.drinkless.tdlib.TdApi\$FormattedText") { obj ->
-        setFieldIfPresent(obj, "text", request.captionIndexJson)
-      }
+    val formattedCaption = createFormattedText(request.captionIndexJson.take(1024))
 
     val documentContent =
       instantiateTdObject("org.drinkless.tdlib.TdApi\$InputMessageDocument") { obj ->
@@ -329,6 +333,7 @@ internal class TdLibJniDispatcher {
       instantiateTdObject("org.drinkless.tdlib.TdApi\$SendMessage") { obj ->
         setFieldIfPresent(obj, "chatId", targetChatId)
         setFieldIfPresent(obj, "messageThreadId", 0L)
+        setFieldIfPresent(obj, "topicId", null)
         setFieldIfPresent(obj, "replyTo", null)
         setFieldIfPresent(obj, "options", null)
         setFieldIfPresent(obj, "replyMarkup", null)
@@ -643,6 +648,22 @@ internal class TdLibJniDispatcher {
       }
     }
   }
+
+  private fun createFormattedText(text: String): Any? =
+    runCatching {
+      val formattedClass = Class.forName("org.drinkless.tdlib.TdApi\$FormattedText")
+      val entityClass = Class.forName("org.drinkless.tdlib.TdApi\$TextEntity")
+      val emptyEntities = java.lang.reflect.Array.newInstance(entityClass, 0)
+      runCatching {
+        val ctor = formattedClass.getConstructor(String::class.java, emptyEntities.javaClass)
+        ctor.newInstance(text, emptyEntities)
+      }.getOrElse {
+        val instance = formattedClass.getConstructor().newInstance()
+        setFieldIfPresent(instance, "text", text)
+        setFieldIfPresent(instance, "entities", emptyEntities)
+        instance
+      }
+    }.getOrNull()
 
   private inline fun instantiateTdObject(
     className: String,

@@ -176,14 +176,22 @@ class DefaultTdLibClientBoundary(
               onConnectionStateChanged = { _connectionState.value = it },
               onUploadProgress = { _uploadProgressEvents.tryEmit(it) },
               onMessageSendResult = { _messageSendEvents.tryEmit(it) },
-              onError = { err -> _authorizationState.value = TdAuthorizationState.Error(err) },
+              onError = { err ->
+                if (_authorizationState.value !is TdAuthorizationState.Ready) {
+                  _authorizationState.value = TdAuthorizationState.Error(err)
+                }
+                _diagnostics.value = _diagnostics.value.copy(lastEventSummary = "TDLib notice: $err")
+              },
             )
         }
 
         if (_connectionState.value == TdConnectionState.DISCONNECTED) {
           _connectionState.value = TdConnectionState.CONNECTING
         }
-        if (!started && _authorizationState.value !is TdAuthorizationState.Error) {
+        if (!started &&
+          _authorizationState.value !is TdAuthorizationState.Error &&
+          _authorizationState.value !is TdAuthorizationState.Ready
+        ) {
           _authorizationState.value =
             TdAuthorizationState.WaitingPhoneNumber(
               credentialSource = creds.source,

@@ -327,7 +327,7 @@ fun FilesScreen(
         contentPadding = PaddingValues(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        itemsIndexed(state.breadcrumbs) { index, crumb ->
+        itemsIndexed(state.breadcrumbs, key = { idx, crumb -> "${idx}_${crumb.uriOrPath}" }) { index, crumb ->
           TextButton(onClick = { viewModel.navigateBreadcrumb(index) }) {
             Text(text = crumb.title, style = MaterialTheme.typography.labelLarge)
           }
@@ -347,14 +347,14 @@ fun FilesScreen(
       contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item {
+      item(key = "filter_all") {
         FilterChip(
           selected = state.selectedCategory == null,
           onClick = { viewModel.applyCategoryFilter(null) },
           label = { Text(stringResource(R.string.files_filter_all)) },
         )
       }
-      items(FileCategory.entries) { category ->
+      items(FileCategory.entries, key = { it.name }) { category ->
         val (labelRes, _) = categoryMetadata(category)
         FilterChip(
           selected = state.selectedCategory == category,
@@ -880,7 +880,7 @@ private fun DestinationPickerSheet(
         }
       }
       LazyRow(verticalAlignment = Alignment.CenterVertically) {
-        itemsIndexed(picker.breadcrumbs) { idx, crumb ->
+        itemsIndexed(picker.breadcrumbs, key = { idx, crumb -> "pick_${idx}_${crumb.uriOrPath}" }) { idx, crumb ->
           TextButton(onClick = { onNavigateBreadcrumb(idx) }) {
             Text(crumb.title)
           }

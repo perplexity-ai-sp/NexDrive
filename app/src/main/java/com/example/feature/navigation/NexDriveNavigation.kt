@@ -2,6 +2,7 @@ package com.example.feature.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -216,6 +217,10 @@ fun NexDriveShell(container: AppContainer) {
           NavHost(
             navController = navController,
             startDestination = NexDriveRoutes.ROUTE_HOME,
+            enterTransition = { fadeIn(animationSpec = tween(140)) },
+            exitTransition = { fadeOut(animationSpec = tween(140)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(140)) },
+            popExitTransition = { fadeOut(animationSpec = tween(140)) },
             modifier = Modifier.fillMaxSize(),
           ) {
             composable(NexDriveRoutes.ROUTE_HOME) {

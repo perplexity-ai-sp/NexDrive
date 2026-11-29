@@ -28,11 +28,8 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,7 +43,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -75,16 +71,12 @@ import com.example.core.designsystem.NexDriveLoadingState
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
-import com.nexdrive.telegram.tdlib.TdCredentialSource
 
 private val TelegramCloudBlue = Color(0xFF3B82F6)
 
 @Composable
 fun TelegramOnboardingView(
-  credentialSource: TdCredentialSource,
   onConnectClick: () -> Unit,
-  onConfigureApiClick: () -> Unit,
-  onOpenGuideClick: () -> Unit,
 ) {
   Column(
     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -154,19 +146,7 @@ fun TelegramOnboardingView(
       Text(text = stringResource(R.string.cloud_connect_cta), style = MaterialTheme.typography.titleMedium)
     }
 
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      TextButton(onClick = onConfigureApiClick, modifier = Modifier.testTag("open_api_config_button")) {
-        Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        val suffix = if (credentialSource == TdCredentialSource.NONE) "" else " (${credentialSource.name})"
-        Text(text = stringResource(R.string.cloud_configure_api_btn) + suffix)
-      }
-      TextButton(onClick = onOpenGuideClick, modifier = Modifier.testTag("open_tdlib_guide_button")) {
-        Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = stringResource(R.string.cloud_tdlib_guide_btn))
-      }
-    }
+    Spacer(modifier = Modifier.height(8.dp))
   }
 }
 
@@ -174,8 +154,6 @@ fun TelegramOnboardingView(
 fun TelegramConnectAuthSection(
   authState: TdAuthorizationState,
   onBackToOnboarding: () -> Unit,
-  onOpenApiConfig: () -> Unit,
-  onOpenTdLibGuide: () -> Unit,
   onSubmitPhone: (String) -> Unit,
   onSubmitCode: (String) -> Unit,
   onSubmitPassword: (String) -> Unit,
@@ -211,7 +189,7 @@ fun TelegramConnectAuthSection(
     if (authState !is TdAuthorizationState.Ready) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         IconButton(onClick = onBackToOnboarding, modifier = Modifier.minimumInteractiveComponentSize()) {
@@ -219,18 +197,6 @@ fun TelegramConnectAuthSection(
             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
             contentDescription = stringResource(R.string.cloud_back_to_intro),
           )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          TextButton(onClick = onOpenTdLibGuide) {
-            Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("TDLib")
-          }
-          TextButton(onClick = onOpenApiConfig) {
-            Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("API")
-          }
         }
       }
     }
@@ -240,9 +206,16 @@ fun TelegramConnectAuthSection(
       TdAuthorizationState.LoggingOut,
       TdAuthorizationState.Closed -> NexDriveLoadingState()
 
-      is TdAuthorizationState.WaitingPhoneNumber,
       is TdAuthorizationState.MissingNativeBinary,
-      TdAuthorizationState.WaitingCredentials,
+      TdAuthorizationState.WaitingCredentials -> {
+        NexDriveStateCard(
+          icon = Icons.Outlined.CloudOff,
+          title = stringResource(R.string.cloud_service_unavailable_title),
+          description = stringResource(R.string.cloud_service_unavailable_desc),
+        )
+      }
+
+      is TdAuthorizationState.WaitingPhoneNumber,
       is TdAuthorizationState.Error -> {
         TelegramPhoneInputHero(
           selectedCountry = selectedCountry,
@@ -255,38 +228,12 @@ fun TelegramConnectAuthSection(
           },
         )
 
-        when (authState) {
-          is TdAuthorizationState.MissingNativeBinary -> {
-            NexDriveStateCard(
-              icon = Icons.Outlined.CloudOff,
-              title = stringResource(R.string.cloud_native_missing_title),
-              description =
-                "${stringResource(R.string.cloud_native_missing_desc)}\n\n" +
-                  stringResource(
-                    R.string.cloud_native_abis,
-                    authState.supportedAbis.joinToString(", ").ifBlank { "arm64-v8a, armeabi-v7a" },
-                  ),
-              actionLabel = stringResource(R.string.cloud_tdlib_guide_btn),
-              onAction = onOpenTdLibGuide,
-            )
-          }
-          TdAuthorizationState.WaitingCredentials -> {
-            NexDriveStateCard(
-              icon = Icons.Outlined.Key,
-              title = stringResource(R.string.cloud_creds_title),
-              description = stringResource(R.string.cloud_creds_desc),
-              actionLabel = stringResource(R.string.cloud_configure_api_btn),
-              onAction = onOpenApiConfig,
-            )
-          }
-          is TdAuthorizationState.Error -> {
-            NexDriveStateCard(
-              icon = Icons.Outlined.CloudOff,
-              title = stringResource(R.string.cloud_status_disconnected),
-              description = authState.message,
-            )
-          }
-          else -> Unit
+        if (authState is TdAuthorizationState.Error) {
+          NexDriveStateCard(
+            icon = Icons.Outlined.CloudOff,
+            title = stringResource(R.string.cloud_status_disconnected),
+            description = authState.message,
+          )
         }
       }
 
@@ -578,80 +525,6 @@ fun CountryPickerBottomSheet(
           }
           HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
         }
-      }
-    }
-  }
-}
-
-@Composable
-fun TelegramApiConfigSection(
-  credentialSource: TdCredentialSource,
-  apiIdInput: String,
-  apiHashInput: String,
-  onApiIdChange: (String) -> Unit,
-  onApiHashChange: (String) -> Unit,
-  onBack: () -> Unit,
-  onSaveCredentials: () -> Unit,
-) {
-  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(modifier = Modifier.padding(horizontal = 12.dp)) {
-      TextButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(stringResource(R.string.cloud_back_to_intro))
-      }
-    }
-    NexDriveCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(text = stringResource(R.string.cloud_creds_title), style = MaterialTheme.typography.titleLarge)
-      }
-      Spacer(modifier = Modifier.height(6.dp))
-      Text(
-        text = stringResource(R.string.cloud_creds_desc),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      val sourceLabelRes =
-        when (credentialSource) {
-          TdCredentialSource.USER_INPUT -> R.string.cloud_cred_source_user
-          TdCredentialSource.BUILD_CONFIG_FALLBACK -> R.string.cloud_cred_source_buildconfig
-          TdCredentialSource.NONE -> R.string.cloud_cred_source_none
-        }
-      Text(
-        text = stringResource(sourceLabelRes),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.secondary,
-      )
-      Spacer(modifier = Modifier.height(12.dp))
-      OutlinedTextField(
-        value = apiIdInput,
-        onValueChange = { onApiIdChange(it.filter { ch -> ch.isDigit() }) },
-        label = { Text(stringResource(R.string.cloud_api_id_label)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().testTag("cloud_api_id_input"),
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      OutlinedTextField(
-        value = apiHashInput,
-        onValueChange = onApiHashChange,
-        label = { Text(stringResource(R.string.cloud_api_hash_label)) },
-        visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().testTag("cloud_api_hash_input"),
-      )
-      Spacer(modifier = Modifier.height(12.dp))
-      Button(
-        onClick = onSaveCredentials,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_save_creds_button"),
-      ) {
-        Text(stringResource(R.string.cloud_save_creds))
       }
     }
   }
