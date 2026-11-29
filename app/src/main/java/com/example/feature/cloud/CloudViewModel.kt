@@ -63,6 +63,12 @@ data class CloudUiState(
   val sortDirection: SortDirection = SortDirection.ASC,
   val categoryFilter: FileCategory? = null,
   val feedbackMessage: String? = null,
+  val isFeedbackError: Boolean = false,
+)
+
+private data class FeedbackBannerState(
+  val message: String,
+  val isError: Boolean,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -73,7 +79,7 @@ class CloudViewModel(
   private val downloadsDirPath: String,
 ) : ViewModel() {
 
-  private val feedbackState = MutableStateFlow<String?>(null)
+  private val feedbackState = MutableStateFlow<FeedbackBannerState?>(null)
   private val stageState = MutableStateFlow(CloudViewStage.ONBOARDING)
   private val currentFolderIdState = MutableStateFlow<String?>(null)
   private val sortState = MutableStateFlow(SortField.NAME to SortDirection.ASC)
@@ -142,7 +148,9 @@ class CloudViewModel(
               auth is TdAuthorizationState.WaitingPassword ||
               auth is TdAuthorizationState.WaitingEmailAddress ||
               auth is TdAuthorizationState.WaitingEmailCode ||
-              auth is TdAuthorizationState.WaitingRegistration
+              auth is TdAuthorizationState.WaitingRegistration ||
+              auth is TdAuthorizationState.Error ||
+              auth is TdAuthorizationState.Closed
           ) {
             CloudViewStage.AUTH_FLOW
           } else {
@@ -193,7 +201,8 @@ class CloudViewModel(
           sortField = sortPair.first,
           sortDirection = sortPair.second,
           categoryFilter = categoryFilter,
-          feedbackMessage = feedback,
+          feedbackMessage = feedback?.message,
+          isFeedbackError = feedback?.isError ?: false,
         )
       }
       .flowOn(Dispatchers.Default)
@@ -215,7 +224,24 @@ class CloudViewModel(
 
   fun backToOnboarding() {
     feedbackState.value = null
+    cloudRepository.clearRecoverableAuthError()
     stageState.value = CloudViewStage.ONBOARDING
+  }
+
+  fun reconnect() {
+    if (submittingAuthState.value) return
+    viewModelScope.launch {
+      submittingAuthState.value = true
+      feedbackState.value = null
+      try {
+        when (val res = cloudRepository.reconnectTdLib()) {
+          is TdOperationResult.Success -> feedbackState.value = null
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
+        }
+      } finally {
+        submittingAuthState.value = false
+      }
+    }
   }
 
   fun selectDrive(driveType: TdLogicalDriveType) {
@@ -262,11 +288,11 @@ class CloudViewModel(
       when (val res = cloudRepository.createPrivateChannel(title)) {
         is TdOperationResult.Success -> {
           currentFolderIdState.value = null
-          feedbackState.value = String.format(successTemplate, res.data.title)
+          feedbackState.value = FeedbackBannerState(String.format(successTemplate, res.data.title), isError = false)
           loadAvailableChannelsInternal()
         }
         is TdOperationResult.Failure -> {
-          feedbackState.value = res.message
+          feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       }
       loadingChannelsState.value = false
@@ -284,7 +310,7 @@ class CloudViewModel(
   private suspend fun loadAvailableChannelsInternal() {
     when (val res = cloudRepository.listPrivateChannels()) {
       is TdOperationResult.Success -> availableChannelsState.value = res.data
-      is TdOperationResult.Failure -> feedbackState.value = res.message
+      is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
     }
   }
 
@@ -292,7 +318,7 @@ class CloudViewModel(
     viewModelScope.launch {
       preferencesRepository.setPrivateChannel(channel.chatId, channel.title)
       currentFolderIdState.value = null
-      feedbackState.value = String.format(successTemplate, channel.title)
+      feedbackState.value = FeedbackBannerState(String.format(successTemplate, channel.title), isError = false)
     }
   }
 
@@ -307,10 +333,10 @@ class CloudViewModel(
           ?: if (drive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
       when (val res = cloudRepository.uploadContentUris(uris, targetFolder, drive)) {
         is TdOperationResult.Success -> {
-          feedbackState.value = String.format(successTemplate, res.data)
+          feedbackState.value = FeedbackBannerState(String.format(successTemplate, res.data), isError = false)
         }
         is TdOperationResult.Failure -> {
-          feedbackState.value = res.message
+          feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       }
       uploadingState.value = false
@@ -324,10 +350,10 @@ class CloudViewModel(
       when (val res = cloudRepository.queueDownloadFromCloud(cloudFile, destFile.absolutePath)) {
         is TdOperationResult.Success -> {
           runCatching { storageRepository.refreshStorageIndex() }
-          feedbackState.value = String.format(successTemplate, destFile.name)
+          feedbackState.value = FeedbackBannerState(String.format(successTemplate, destFile.name), isError = false)
         }
         is TdOperationResult.Failure -> {
-          feedbackState.value = res.message
+          feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       }
     }
@@ -371,10 +397,10 @@ class CloudViewModel(
           driveType = activeDrive,
         )
         .onSuccess { created ->
-          feedbackState.value = String.format(successTemplate, created.name)
+          feedbackState.value = FeedbackBannerState(String.format(successTemplate, created.name), isError = false)
         }
         .onFailure { err ->
-          feedbackState.value = err.message ?: "Failed to create cloud folder"
+          feedbackState.value = FeedbackBannerState(err.message ?: "Failed to create cloud folder", isError = true)
         }
     }
   }
@@ -387,8 +413,8 @@ class CloudViewModel(
     viewModelScope.launch {
       cloudRepository
         .renameCloudFolder(folderId, newName)
-        .onSuccess { feedbackState.value = String.format(successTemplate, newName.trim()) }
-        .onFailure { err -> feedbackState.value = err.message ?: "Rename failed" }
+        .onSuccess { feedbackState.value = FeedbackBannerState(String.format(successTemplate, newName.trim()), isError = false) }
+        .onFailure { err -> feedbackState.value = FeedbackBannerState(err.message ?: "Rename failed", isError = true) }
     }
   }
 
@@ -400,9 +426,9 @@ class CloudViewModel(
           if (currentFolderIdState.value == folderId) {
             currentFolderIdState.value = null
           }
-          feedbackState.value = successMessage
+          feedbackState.value = FeedbackBannerState(successMessage, isError = false)
         }
-        .onFailure { err -> feedbackState.value = err.message ?: "Delete failed" }
+        .onFailure { err -> feedbackState.value = FeedbackBannerState(err.message ?: "Delete failed", isError = true) }
     }
   }
 
@@ -411,7 +437,7 @@ class CloudViewModel(
       val drive = preferencesRepository.preferences.first().activeCloudDrive
       when (val res = cloudRepository.triggerManualSync(drive)) {
         is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+        is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
       }
     }
   }
@@ -428,7 +454,7 @@ class CloudViewModel(
     viewModelScope.launch {
       when (val res = cloudRepository.resumeTransferTask(taskId)) {
         is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+        is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
       }
     }
   }
@@ -437,7 +463,7 @@ class CloudViewModel(
     viewModelScope.launch {
       when (val res = cloudRepository.retryTransferTask(taskId)) {
         is TdOperationResult.Success -> feedbackState.value = null
-        is TdOperationResult.Failure -> feedbackState.value = res.message
+        is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
       }
     }
   }
@@ -458,7 +484,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.submitPhoneNumber(phone)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -474,7 +500,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.submitEmailAddress(email)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -490,7 +516,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.submitEmailCode(code)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -506,7 +532,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.submitCode(code)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -522,7 +548,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.submitPassword(password)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -538,7 +564,7 @@ class CloudViewModel(
       try {
         when (val res = cloudRepository.registerUser(firstName, lastName)) {
           is TdOperationResult.Success -> feedbackState.value = null
-          is TdOperationResult.Failure -> feedbackState.value = res.message
+          is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
         }
       } finally {
         submittingAuthState.value = false
@@ -550,7 +576,7 @@ class CloudViewModel(
     viewModelScope.launch {
       cloudRepository.logout()
       stageState.value = CloudViewStage.ONBOARDING
-      feedbackState.value = "Session cleared"
+      feedbackState.value = FeedbackBannerState("Session cleared", isError = false)
     }
   }
 

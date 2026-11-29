@@ -95,6 +95,7 @@ fun CloudScreen(
   var showCreateFolderDialog by remember { mutableStateOf(false) }
   var showCreateChannelDialog by remember { mutableStateOf(false) }
   var showChannelPickerDialog by remember { mutableStateOf(false) }
+  var showSignOutConfirmDialog by remember { mutableStateOf(false) }
   var folderToRename by remember { mutableStateOf<CloudFolderNode?>(null) }
   var folderToDelete by remember { mutableStateOf<CloudFolderNode?>(null) }
 
@@ -201,6 +202,16 @@ fun CloudScreen(
     )
   }
 
+  if (showSignOutConfirmDialog) {
+    SignOutConfirmDialog(
+      onDismiss = { showSignOutConfirmDialog = false },
+      onConfirm = {
+        showSignOutConfirmDialog = false
+        viewModel.logout()
+      },
+    )
+  }
+
   val showDriveContent = state.authState is TdAuthorizationState.Ready
 
   LazyColumn(
@@ -217,13 +228,13 @@ fun CloudScreen(
     }
 
     state.feedbackMessage?.let { msg ->
-      val isAuthError = state.authState !is TdAuthorizationState.Ready
+      val isBannerError = state.isFeedbackError
       item {
         Surface(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud_feedback_banner"),
           shape = RoundedCornerShape(16.dp),
-          color = if (isAuthError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-          border = BorderStroke(1.dp, if (isAuthError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline),
+          color = if (isBannerError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(1.dp, if (isBannerError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -232,14 +243,14 @@ fun CloudScreen(
             Text(
               text = msg,
               style = MaterialTheme.typography.bodyMedium,
-              color = if (isAuthError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+              color = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.weight(1f),
             )
             IconButton(onClick = viewModel::clearFeedback) {
               Icon(
                 Icons.Outlined.Close,
                 contentDescription = stringResource(R.string.cloud_close),
-                tint = if (isAuthError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                tint = if (isBannerError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(18.dp),
               )
             }
@@ -260,7 +271,8 @@ fun CloudScreen(
           onSubmitCode = viewModel::submitCode,
           onSubmitPassword = viewModel::submitPassword,
           onRegisterUser = viewModel::registerUser,
-          onLogout = viewModel::logout,
+          onReconnect = viewModel::reconnect,
+          onLogout = { showSignOutConfirmDialog = true },
         )
       }
     } else {

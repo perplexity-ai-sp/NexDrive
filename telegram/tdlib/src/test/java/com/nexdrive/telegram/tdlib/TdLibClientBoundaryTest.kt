@@ -182,4 +182,40 @@ class TdLibClientBoundaryTest {
     assertTrue(boundary.submitEmailCode("12") is TdOperationResult.Failure)
     assertTrue(boundary.registerUser("   ") is TdOperationResult.Failure)
   }
+
+  @Test
+  fun `reconnect handles uninitialized and missing binary honestly`() = runTest {
+    val missingLoader =
+      object : TdLibNativeLoader {
+        override fun inspectAndLoad() =
+          TdLibNativeStatus(isLoaded = false, libraryName = "tdjni", supportedAbis = listOf("arm64-v8a"))
+      }
+    val uninitialized = DefaultTdLibClientBoundary(missingLoader)
+    val uninitRes = uninitialized.reconnect()
+    assertTrue(uninitRes is TdOperationResult.Failure)
+
+    uninitialized.initialize(tempFolder.root, null)
+    val missingRes = uninitialized.reconnect()
+    assertTrue(missingRes is TdOperationResult.Failure)
+    assertTrue((missingRes as TdOperationResult.Failure).requiresNativeLibrary)
+  }
+
+  @Test
+  fun `tdlib parameters config preserves device and language metadata cleanly`() {
+    val cfg =
+      TdLibParametersConfig(
+        databaseDirectory = "/tmp/db",
+        filesDirectory = "/tmp/files",
+        apiId = 12345,
+        apiHash = "0123456789abcdef0123456789abcdef",
+        systemLanguageCode = "bn",
+        deviceModel = "Pixel 9",
+        systemVersion = "15",
+        applicationVersion = "NexDrive 1.0",
+      )
+    assertEquals("bn", cfg.systemLanguageCode)
+    assertEquals("Pixel 9", cfg.deviceModel)
+    assertEquals("15", cfg.systemVersion)
+    assertEquals("NexDrive 1.0", cfg.applicationVersion)
+  }
 }

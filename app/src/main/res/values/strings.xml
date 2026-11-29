@@ -383,4 +383,12 @@
     <string name="cloud_register_first_name">First name</string>
     <string name="cloud_register_last_name">Last name (optional)</string>
     <string name="cloud_register_submit">Create Account</string>
+    <string name="cloud_connecting_session">Connecting to Telegram…</string>
+    <string name="cloud_closing_session">Closing session…</string>
+    <string name="cloud_session_closed_title">Session Disconnected</string>
+    <string name="cloud_session_closed_desc">Your Telegram session was closed or expired. Tap below to reconnect and sign in again.</string>
+    <string name="cloud_reconnect_btn">Reconnect Telegram</string>
+    <string name="cloud_logout_confirm_title">Sign out of Telegram?</string>
+    <string name="cloud_logout_confirm_desc">This signs NexDrive out of your Telegram session on this device. Files already uploaded remain safely in your Telegram account.</string>
+    <string name="cloud_channel_safety_note">Tip: Saved Messages is the safest default. Creating channels rapidly on brand-new Telegram accounts can trigger Telegram\'s anti-spam checks.</string>
 </resources>

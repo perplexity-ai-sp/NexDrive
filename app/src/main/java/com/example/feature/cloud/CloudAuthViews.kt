@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.designsystem.NexDriveCard
-import com.example.core.designsystem.NexDriveLoadingState
 import com.example.core.designsystem.NexDriveStateCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
@@ -165,6 +164,7 @@ fun TelegramConnectAuthSection(
   onSubmitCode: (String) -> Unit,
   onSubmitPassword: (String) -> Unit,
   onRegisterUser: (String, String) -> Unit = { _, _ -> },
+  onReconnect: () -> Unit = {},
   onLogout: () -> Unit,
 ) {
   var selectedCountryIso by rememberSaveable { mutableStateOf(CountryCodeCatalog.defaultCountry().isoCode) }
@@ -216,8 +216,37 @@ fun TelegramConnectAuthSection(
 
     when (authState) {
       TdAuthorizationState.CheckingNativeLibrary,
-      TdAuthorizationState.LoggingOut,
-      TdAuthorizationState.Closed -> NexDriveLoadingState()
+      TdAuthorizationState.LoggingOut -> {
+        val statusRes =
+          if (authState is TdAuthorizationState.LoggingOut) R.string.cloud_closing_session
+          else R.string.cloud_connecting_session
+        NexDriveCard(modifier = Modifier.fillMaxWidth()) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+            Text(
+              text = stringResource(statusRes),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
+            )
+          }
+        }
+      }
+
+      TdAuthorizationState.Closed -> {
+        NexDriveStateCard(
+          icon = Icons.Outlined.CloudOff,
+          title = stringResource(R.string.cloud_session_closed_title),
+          description = stringResource(R.string.cloud_session_closed_desc),
+          actionLabel = stringResource(R.string.cloud_reconnect_btn),
+          onAction = onReconnect,
+          actionTestTag = "cloud_reconnect_button",
+        )
+      }
 
       is TdAuthorizationState.MissingNativeBinary,
       TdAuthorizationState.WaitingCredentials -> {
@@ -230,6 +259,14 @@ fun TelegramConnectAuthSection(
 
       is TdAuthorizationState.WaitingPhoneNumber,
       is TdAuthorizationState.Error -> {
+        if (authState is TdAuthorizationState.Error) {
+          NexDriveStateCard(
+            icon = Icons.Outlined.CloudOff,
+            title = stringResource(R.string.cloud_session_closed_title),
+            description = authState.message,
+          )
+        }
+
         TelegramPhoneInputHero(
           selectedCountry = selectedCountry,
           phoneInput = phoneInput,
@@ -242,14 +279,6 @@ fun TelegramConnectAuthSection(
             onSubmitPhone(formatted)
           },
         )
-
-        if (authState is TdAuthorizationState.Error) {
-          NexDriveStateCard(
-            icon = Icons.Outlined.CloudOff,
-            title = stringResource(R.string.cloud_status_disconnected),
-            description = authState.message,
-          )
-        }
       }
 
       TdAuthorizationState.WaitingEmailAddress -> {

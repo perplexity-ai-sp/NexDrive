@@ -2,6 +2,7 @@ package com.nexdrive.telegram.tdlib
 
 import android.os.Build
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +32,10 @@ interface TdLibClientBoundary {
     sessionRootDir: File,
     credentials: TdApiCredentials?,
   )
+
+  suspend fun reconnect(): TdOperationResult<Unit>
+
+  fun resetRecoverableError()
 
   suspend fun updateCredentials(credentials: TdApiCredentials): TdOperationResult<Unit>
 
@@ -102,6 +107,9 @@ class DefaultTdLibClientBoundary(
   @Volatile
   private var sessionRoot: File? = null
 
+  @Volatile
+  private var isUserLogoutInProgress: Boolean = false
+
   override suspend fun initialize(
     sessionRootDir: File,
     credentials: TdApiCredentials?,
@@ -149,14 +157,17 @@ class DefaultTdLibClientBoundary(
         }
 
         val creds = activeCredentials!!
+        val systemLang = Locale.getDefault().language.takeIf { it.isNotBlank() } ?: "en"
         val paramsConfig =
           TdLibParametersConfig(
             databaseDirectory = File(sessionRootDir, "tdlib_db").absolutePath,
             filesDirectory = File(sessionRootDir, "tdlib_files").absolutePath,
             apiId = creds.apiId,
             apiHash = creds.apiHash,
-            deviceModel = Build.MODEL ?: "Android",
-            systemVersion = Build.VERSION.RELEASE ?: "14",
+            systemLanguageCode = systemLang,
+            deviceModel = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android",
+            systemVersion = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: "14",
+            applicationVersion = "NexDrive 1.0",
           )
 
         // Idempotent guard: if TDLib client is already running, never re-create or clobber live state
@@ -178,7 +189,23 @@ class DefaultTdLibClientBoundary(
           jniDispatcher.setPendingParameters(paramsConfig, creds.source)
           started =
             jniDispatcher.startClient(
-              onAuthStateChanged = { _authorizationState.value = it },
+              onAuthStateChanged = { nextState ->
+                if (nextState is TdAuthorizationState.Closed && !isUserLogoutInProgress) {
+                  _connectionState.value = TdConnectionState.DISCONNECTED
+                  _authorizationState.value =
+                    TdAuthorizationState.Error(
+                      message = "Telegram ended this session. Please sign in again.",
+                      recoverable = true,
+                    )
+                  _diagnostics.value =
+                    _diagnostics.value.copy(
+                      connectionState = TdConnectionState.DISCONNECTED,
+                      lastEventSummary = "TDLib session closed unexpectedly by server",
+                    )
+                } else {
+                  _authorizationState.value = nextState
+                }
+              },
               onConnectionStateChanged = { _connectionState.value = it },
               onUploadProgress = { _uploadProgressEvents.tryEmit(it) },
               onMessageSendResult = { _messageSendEvents.tryEmit(it) },
@@ -217,6 +244,35 @@ class DefaultTdLibClientBoundary(
           connection = _connectionState.value,
           summary = "TDLib native ready (${creds.source.name}, sessionRecovery=$hasSessionDb, started=$started)",
         )
+      }
+    }
+  }
+
+  override suspend fun reconnect(): TdOperationResult<Unit> {
+    val root =
+      sessionRoot
+        ?: return TdOperationResult.Failure(code = 500, message = "Session storage is not initialized yet")
+    initialize(root, activeCredentials)
+    val state = _authorizationState.value
+    return if (state is TdAuthorizationState.MissingNativeBinary) {
+      TdOperationResult.Failure(code = 503, message = state.failureReason, requiresNativeLibrary = true)
+    } else if (state is TdAuthorizationState.Error) {
+      TdOperationResult.Failure(code = 500, message = state.message)
+    } else {
+      TdOperationResult.Success(Unit)
+    }
+  }
+
+  override fun resetRecoverableError() {
+    val current = _authorizationState.value
+    if (current is TdAuthorizationState.Error && current.recoverable) {
+      val creds = activeCredentials
+      if (creds?.isValid == true) {
+        _authorizationState.value =
+          TdAuthorizationState.WaitingPhoneNumber(
+            credentialSource = creds.source,
+            apiIdMasked = creds.maskedApiId(),
+          )
       }
     }
   }
@@ -534,47 +590,52 @@ class DefaultTdLibClientBoundary(
     }
 
   override suspend fun logout(): TdOperationResult<Unit> {
-    val nativeStatus =
-      withContext(Dispatchers.IO) {
-        if (jniDispatcher.isClientActive) {
-          jniDispatcher.sendLogoutAwait()
-        }
-        sessionRoot?.let { root ->
-          File(root, "tdlib_db").deleteRecursively()
-          File(root, "tdlib_files").deleteRecursively()
-          ensureSessionDirectories(root)
-        }
-        _connectionState.value = TdConnectionState.DISCONNECTED
-        val status = nativeLoader.inspectAndLoad()
-        _authorizationState.value =
-          if (!status.isLoaded) {
-            TdAuthorizationState.MissingNativeBinary(
-              libraryName = "lib${status.libraryName}.so",
-              supportedAbis = status.supportedAbis,
-              failureReason = status.errorMessage ?: "TDLib native binary unavailable",
-            )
-          } else if (activeCredentials?.isValid == true) {
-            TdAuthorizationState.WaitingPhoneNumber(
-              credentialSource = activeCredentials!!.source,
-              apiIdMasked = activeCredentials!!.maskedApiId(),
-            )
-          } else {
-            TdAuthorizationState.WaitingCredentials
+    isUserLogoutInProgress = true
+    return try {
+      val nativeStatus =
+        withContext(Dispatchers.IO) {
+          if (jniDispatcher.isClientActive) {
+            jniDispatcher.sendLogoutAwait()
           }
-        updateDiagnostics(
-          nativeStatus = status,
-          credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
-          sessionPath = sessionRoot?.absolutePath.orEmpty(),
-          hasSessionDb = false,
-          connection = TdConnectionState.DISCONNECTED,
-          summary = "Cleared local TDLib session directories",
-        )
-        status
+          sessionRoot?.let { root ->
+            File(root, "tdlib_db").deleteRecursively()
+            File(root, "tdlib_files").deleteRecursively()
+            ensureSessionDirectories(root)
+          }
+          _connectionState.value = TdConnectionState.DISCONNECTED
+          val status = nativeLoader.inspectAndLoad()
+          _authorizationState.value =
+            if (!status.isLoaded) {
+              TdAuthorizationState.MissingNativeBinary(
+                libraryName = "lib${status.libraryName}.so",
+                supportedAbis = status.supportedAbis,
+                failureReason = status.errorMessage ?: "TDLib native binary unavailable",
+              )
+            } else if (activeCredentials?.isValid == true) {
+              TdAuthorizationState.WaitingPhoneNumber(
+                credentialSource = activeCredentials!!.source,
+                apiIdMasked = activeCredentials!!.maskedApiId(),
+              )
+            } else {
+              TdAuthorizationState.WaitingCredentials
+            }
+          updateDiagnostics(
+            nativeStatus = status,
+            credentialSource = activeCredentials?.source ?: TdCredentialSource.NONE,
+            sessionPath = sessionRoot?.absolutePath.orEmpty(),
+            hasSessionDb = false,
+            connection = TdConnectionState.DISCONNECTED,
+            summary = "Cleared local TDLib session directories",
+          )
+          status
+        }
+      if (nativeStatus.isLoaded && nativeStatus.hasJavaBindings && activeCredentials?.isValid == true) {
+        sessionRoot?.let { initialize(it, activeCredentials) }
       }
-    if (nativeStatus.isLoaded && nativeStatus.hasJavaBindings && activeCredentials?.isValid == true) {
-      sessionRoot?.let { initialize(it, activeCredentials) }
+      TdOperationResult.Success(Unit)
+    } finally {
+      isUserLogoutInProgress = false
     }
-    return TdOperationResult.Success(Unit)
   }
 
   private fun ensureSessionDirectories(root: File) {

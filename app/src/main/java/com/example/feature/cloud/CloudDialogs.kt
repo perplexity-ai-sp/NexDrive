@@ -260,6 +260,11 @@ fun CreatePrivateChannelDialog(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+          text = stringResource(R.string.cloud_channel_safety_note),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
         OutlinedTextField(
           value = title,
           onValueChange = { title = it },
@@ -277,6 +282,42 @@ fun CreatePrivateChannelDialog(
         modifier = Modifier.testTag("cloud_channel_create_confirm"),
       ) {
         Text(stringResource(R.string.files_dialog_create))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.files_dialog_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+fun SignOutConfirmDialog(
+  onDismiss: () -> Unit,
+  onConfirm: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cloud_logout_confirm_title)) },
+    text = {
+      Text(
+        text = stringResource(R.string.cloud_logout_confirm_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    },
+    confirmButton = {
+      Button(
+        onClick = onConfirm,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError,
+          ),
+        modifier = Modifier.testTag("cloud_logout_confirm_button"),
+      ) {
+        Text(stringResource(R.string.cloud_logout))
       }
     },
     dismissButton = {

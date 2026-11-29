@@ -25,6 +25,8 @@ interface PreferencesRepository {
   suspend fun setBiometricUnlockEnabled(enabled: Boolean)
   suspend fun setActiveCloudDrive(driveType: TdLogicalDriveType)
   suspend fun setPrivateChannel(chatId: Long, title: String)
+  suspend fun clearPrivateChannel()
+  suspend fun syncTelegramAccount(userId: Long): Boolean
   suspend fun addSafRoot(root: SafRootInfo)
   suspend fun removeSafRoot(uriString: String)
 }
@@ -85,6 +87,8 @@ interface CloudRepository {
 
   suspend fun loadSavedCredentials(): TdApiCredentials?
   suspend fun initializeTdLib()
+  suspend fun reconnectTdLib(): TdOperationResult<Unit>
+  fun clearRecoverableAuthError()
   suspend fun saveCredentials(apiId: Int, apiHash: String): TdOperationResult<Unit>
   suspend fun submitPhoneNumber(phone: String): TdOperationResult<Unit>
   suspend fun submitEmailAddress(email: String): TdOperationResult<Unit>

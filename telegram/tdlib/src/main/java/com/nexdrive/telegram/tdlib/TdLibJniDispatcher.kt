@@ -477,9 +477,25 @@ internal class TdLibJniDispatcher {
         val getChatFn =
           instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChat") { obj ->
             setFieldIfPresent(obj, "chatId", request.targetChatId)
+          } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build GetChat")
+        val initialChatRes = sendAwait(getChatFn, timeoutMs = 10_000L)
+        if (initialChatRes.isFailure) {
+          val mainChatList = instantiateTdObject("org.drinkless.tdlib.TdApi\$ChatListMain") {}
+          val loadChatsFn =
+            instantiateTdObject("org.drinkless.tdlib.TdApi\$LoadChats") { obj ->
+              setFieldIfPresent(obj, "chatList", mainChatList)
+              setFieldIfPresent(obj, "limit", 100)
+            }
+          if (loadChatsFn != null) {
+            sendAwait(loadChatsFn, timeoutMs = 10_000L)
           }
-        if (getChatFn != null) {
-          sendAwait(getChatFn, timeoutMs = 10_000L)
+          val retryChatRes = sendAwait(getChatFn, timeoutMs = 10_000L)
+          if (retryChatRes.isFailure) {
+            return TdOperationResult.Failure(
+              code = 404,
+              message = "Private channel not found in this Telegram account. Switch to Saved Messages or select a valid channel.",
+            )
+          }
         }
         request.targetChatId
       } else {
@@ -553,19 +569,31 @@ internal class TdLibJniDispatcher {
       )
     }
 
-    var resolvedFileId = request.telegramFileId
-    if (request.chatId != 0L && request.messageId != 0L) {
-      val getMsgFn =
-        instantiateTdObject("org.drinkless.tdlib.TdApi\$GetMessage") { obj ->
-          setFieldIfPresent(obj, "chatId", request.chatId)
-          setFieldIfPresent(obj, "messageId", request.messageId)
-        }
-      val msgObj = getMsgFn?.let { sendAwait(it, timeoutMs = 20_000L).getOrNull() }
-      val extractedId = msgObj?.let { extractFileFromMessage(it) }?.let { getIntField(it, "id") }
-      if (extractedId != null && extractedId != 0) {
-        resolvedFileId = extractedId
-      }
+    if (request.chatId == 0L || request.messageId == 0L) {
+      return TdOperationResult.Failure(
+        code = 409,
+        message = "File is still finishing upload to Telegram. Please wait a moment and try again.",
+      )
     }
+
+    val getMsgFn =
+      instantiateTdObject("org.drinkless.tdlib.TdApi\$GetMessage") { obj ->
+        setFieldIfPresent(obj, "chatId", request.chatId)
+        setFieldIfPresent(obj, "messageId", request.messageId)
+      } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build GetMessage")
+    val msgObj =
+      sendAwait(getMsgFn, timeoutMs = 20_000L).getOrElse { err ->
+        return TdOperationResult.Failure(
+          code = 404,
+          message = err.message ?: "Unable to locate this file in your Telegram account.",
+        )
+      }
+    val resolvedFileId =
+      extractFileFromMessage(msgObj)?.let { getIntField(it, "id") }?.takeIf { it != 0 }
+        ?: return TdOperationResult.Failure(
+          code = 404,
+          message = "Telegram message does not contain a downloadable file.",
+        )
 
     val fn =
       instantiateTdObject("org.drinkless.tdlib.TdApi\$DownloadFile") { obj ->

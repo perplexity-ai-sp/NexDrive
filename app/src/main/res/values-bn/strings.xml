@@ -383,4 +383,12 @@
     <string name="cloud_register_first_name">প্রথম নাম</string>
     <string name="cloud_register_last_name">শেষ নাম (ঐচ্ছিক)</string>
     <string name="cloud_register_submit">অ্যাকাউন্ট তৈরি করুন</string>
+    <string name="cloud_connecting_session">টেলিগ্রামের সাথে সংযোগ হচ্ছে…</string>
+    <string name="cloud_closing_session">সেশন বন্ধ করা হচ্ছে…</string>
+    <string name="cloud_session_closed_title">সেশন বিচ্ছিন্ন হয়েছে</string>
+    <string name="cloud_session_closed_desc">আপনার টেলিগ্রাম সেশনটি বন্ধ হয়ে গেছে বা মেয়াদ শেষ হয়েছে। আবার সাইন-ইন করতে নিচের বাটনে ট্যাপ করুন।</string>
+    <string name="cloud_reconnect_btn">আবার সংযুক্ত করুন</string>
+    <string name="cloud_logout_confirm_title">টেলিগ্রাম থেকে সাইন-আউট করবেন?</string>
+    <string name="cloud_logout_confirm_desc">এতে এই ফোন থেকে NexDrive-এর টেলিগ্রাম সেশন লগআউট হবে। আগে আপলোড করা ফাইল আপনার টেলিগ্রাম অ্যাকাউন্টেই সুরক্ষিত থাকবে।</string>
+    <string name="cloud_channel_safety_note">পরামর্শ: Saved Messages ব্যবহার করা সবচেয়ে নিরাপদ। একদম নতুন টেলিগ্রাম অ্যাকাউন্টে দ্রুত চ্যানেল তৈরি করলে টেলিগ্রামের অটোমেটেড স্প্যাম ফিল্টার সক্রিয় হতে পারে।</string>
 </resources>

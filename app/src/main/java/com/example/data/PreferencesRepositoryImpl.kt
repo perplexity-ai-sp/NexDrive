@@ -38,6 +38,7 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
     val ACTIVE_CLOUD_DRIVE = stringPreferencesKey("active_cloud_drive")
     val PRIVATE_CHANNEL_CHAT_ID = longPreferencesKey("private_channel_chat_id")
     val PRIVATE_CHANNEL_TITLE = stringPreferencesKey("private_channel_title")
+    val LAST_TELEGRAM_USER_ID = longPreferencesKey("last_telegram_user_id")
     val SAF_ROOTS = stringSetPreferencesKey("saf_roots")
   }
 
@@ -127,6 +128,30 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
       it[Keys.PRIVATE_CHANNEL_TITLE] = title.trim()
       it[Keys.ACTIVE_CLOUD_DRIVE] = TdLogicalDriveType.PRIVATE_CHANNEL.name
     }
+  }
+
+  override suspend fun clearPrivateChannel() {
+    context.nexDriveDataStore.edit {
+      it[Keys.PRIVATE_CHANNEL_CHAT_ID] = 0L
+      it[Keys.PRIVATE_CHANNEL_TITLE] = ""
+      it[Keys.ACTIVE_CLOUD_DRIVE] = TdLogicalDriveType.SAVED_MESSAGES.name
+    }
+  }
+
+  override suspend fun syncTelegramAccount(userId: Long): Boolean {
+    if (userId == 0L) return false
+    var switchedAccount = false
+    context.nexDriveDataStore.edit { prefs ->
+      val prev = prefs[Keys.LAST_TELEGRAM_USER_ID] ?: 0L
+      if (prev != 0L && prev != userId) {
+        prefs[Keys.PRIVATE_CHANNEL_CHAT_ID] = 0L
+        prefs[Keys.PRIVATE_CHANNEL_TITLE] = ""
+        prefs[Keys.ACTIVE_CLOUD_DRIVE] = TdLogicalDriveType.SAVED_MESSAGES.name
+        switchedAccount = true
+      }
+      prefs[Keys.LAST_TELEGRAM_USER_ID] = userId
+    }
+    return switchedAccount
   }
 
   override suspend fun addSafRoot(root: SafRootInfo) {
