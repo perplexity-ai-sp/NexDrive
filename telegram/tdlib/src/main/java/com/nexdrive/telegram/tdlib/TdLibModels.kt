@@ -125,6 +125,9 @@ data class TdUploadRequest(
   val targetChatId: Long,
   val folderId: String,
   val captionIndexJson: String,
+  val thumbnailPath: String? = null,
+  val thumbnailWidth: Int = 0,
+  val thumbnailHeight: Int = 0,
 )
 
 data class TdDownloadRequest(
@@ -162,6 +165,27 @@ data class TdChannelInfo(
   val chatId: Long,
   val title: String,
   val isPrivate: Boolean,
+)
+
+data class TdChatSummary(
+  val chatId: Long,
+  val title: String,
+  val kindLabel: String,
+  val isSavedMessages: Boolean = false,
+  val isChannel: Boolean = false,
+  val isGroup: Boolean = false,
+)
+
+data class TdSyncedCloudMessage(
+  val chatId: Long,
+  val messageId: Long,
+  val telegramFileId: Int,
+  val thumbnailFileId: Int,
+  val fileName: String,
+  val mimeType: String,
+  val sizeBytes: Long,
+  val dateMillis: Long,
+  val caption: String,
 )
 
 sealed interface TdOperationResult<out T> {

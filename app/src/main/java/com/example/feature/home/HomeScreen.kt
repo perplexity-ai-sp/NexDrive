@@ -89,6 +89,7 @@ fun HomeScreen(
   viewModel: HomeViewModel,
   onNavigateSearch: () -> Unit,
   onNavigateFiles: (FileCategory?) -> Unit,
+  onNavigateDownloads: () -> Unit,
   onNavigateCloud: () -> Unit,
   onNavigateSettings: () -> Unit,
   bottomContentPadding: PaddingValues,
@@ -96,6 +97,7 @@ fun HomeScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   var selectedFile by remember { mutableStateOf<FileNode?>(null) }
+  var previewAudioFile by remember { mutableStateOf<FileNode?>(null) }
   var showQuickUploadSheet by remember { mutableStateOf(false) }
 
   val uploadQueuedTemplate = stringResource(R.string.cloud_upload_queued_count)
@@ -310,7 +312,7 @@ fun HomeScreen(
                 Text(text = stringResource(R.string.home_action_upload), maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
               OutlinedButton(
-                onClick = { onNavigateFiles(null) },
+                onClick = onNavigateDownloads,
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onPrimary),
@@ -501,11 +503,27 @@ fun HomeScreen(
     FileDetailsBottomSheet(
       file = file,
       context = context,
+      onPreview =
+        if (!file.isDirectory && file.category == FileCategory.AUDIO) {
+          {
+            previewAudioFile = file
+            selectedFile = null
+          }
+        } else {
+          null
+        },
       onToggleFavorite = {
         viewModel.toggleFavorite(file)
         selectedFile = null
       },
       onDismiss = { selectedFile = null },
+    )
+  }
+
+  previewAudioFile?.let { audio ->
+    com.example.core.designsystem.AudioPlayerSheet(
+      initialTrack = audio,
+      onDismiss = { previewAudioFile = null },
     )
   }
 

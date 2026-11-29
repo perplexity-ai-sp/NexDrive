@@ -174,6 +174,7 @@ class SearchViewModel(
           SortField.NAME -> list.sortedBy { it.name.lowercase() }
           SortField.DATE -> list.sortedByDescending { it.lastModifiedMillis }
           SortField.SIZE -> list.sortedByDescending { it.sizeBytes }
+          SortField.TYPE -> list.sortedWith(compareBy({ it.category.name }, { it.extension.lowercase() }, { it.name.lowercase() }))
         }
       }
   }

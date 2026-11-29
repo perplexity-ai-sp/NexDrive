@@ -6,8 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,9 +27,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -40,11 +46,12 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -52,6 +59,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -73,26 +82,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.designsystem.AudioPlayerSheet
 import com.example.core.designsystem.FileDetailsBottomSheet
 import com.example.core.designsystem.FileNodeGridCard
 import com.example.core.designsystem.FileNodeRow
 import com.example.core.designsystem.FilePreviewDialog
 import com.example.core.designsystem.NexDriveLoadingState
 import com.example.core.designsystem.NexDriveStateCard
-import com.example.core.designsystem.NexDriveTopHeader
 import com.example.core.designsystem.shareLocalFiles
 import com.example.domain.FileCategory
 import com.example.domain.FileNode
 import com.example.domain.SafRootInfo
-import com.example.domain.SortField
 import com.example.domain.ViewLayoutMode
+import com.example.feature.cloud.SortByBottomSheet
 import com.example.feature.home.categoryMetadata
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,6 +120,11 @@ fun FilesScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val workspaceLabel = stringResource(R.string.files_workspace_name)
+
+  var showSearchField by remember { mutableStateOf(false) }
+  var showSortSheet by remember { mutableStateOf(false) }
+  var showAddMenu by remember { mutableStateOf(false) }
+  var showSelectionMoreMenu by remember { mutableStateOf(false) }
 
   var showCreateFolderDialog by remember { mutableStateOf(false) }
   var newFolderName by remember { mutableStateOf("") }
@@ -157,340 +176,355 @@ fun FilesScreen(
       }
     }
 
-  Column(modifier = Modifier.fillMaxSize()) {
-    if (state.isSelectionMode) {
-      SelectionActionHeader(
-        selectedCount = state.selectedIds.size,
-        onClear = viewModel::clearSelection,
-        onSelectAll = viewModel::selectAll,
-        onCopy = {
-          viewModel.openDestinationPicker(
-            TransferOperationMode.COPY,
-            state.selectedItems,
-            workspaceLabel,
-          )
-        },
-        onMove = {
-          viewModel.openDestinationPicker(
-            TransferOperationMode.MOVE,
-            state.selectedItems,
-            workspaceLabel,
-          )
-        },
-        onZip = { zipTargets = state.selectedItems },
-        onUpload = { viewModel.uploadToCloud(state.selectedItems) },
-        onDelete = { deleteTargets = state.selectedItems },
-        onShare = { shareLocalFiles(context, state.selectedItems) },
-      )
-    } else {
-      NexDriveTopHeader(
-        title = stringResource(R.string.files_title),
-        subtitle = state.breadcrumbs.lastOrNull()?.title ?: workspaceLabel,
-        onOpenSettings = onNavigateSettings,
-      )
-    }
-
-    state.operationBanner?.let { banner ->
-      Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(
-            text = banner,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-          )
-          IconButton(onClick = viewModel::dismissBanner) {
-            Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-          }
-        }
-      }
-    }
-
-    // Storage Root Selector & Creation Action Strip
-    LazyRow(
-      contentPadding = PaddingValues(horizontal = 20.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      item {
-        FilterChip(
-          selected = state.activeRootUri == null,
-          onClick = { viewModel.selectWorkspace(workspaceLabel) },
-          label = { Text(workspaceLabel) },
-          modifier = Modifier.testTag("root_workspace_chip"),
+  Box(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      if (state.isSelectionMode) {
+        TelefySelectionTopBar(
+          selectedCount = state.selectedIds.size,
+          onClear = viewModel::clearSelection,
+          onSelectAll = viewModel::selectAll,
         )
-      }
-      items(state.safRoots, key = { it.uriString }) { root ->
-        FilterChip(
-          selected = state.activeRootUri == root.uriString,
-          onClick = { viewModel.selectSafRoot(root) },
-          label = { Text(root.displayName) },
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { safLauncher.launch(null) },
-          label = { Text(stringResource(R.string.files_grant_folder)) },
-          leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          modifier = Modifier.testTag("grant_saf_folder_button"),
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { showCreateFolderDialog = true },
-          label = { Text(stringResource(R.string.files_create_folder)) },
-          leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          modifier = Modifier.testTag("create_folder_button"),
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { showCreateFileDialog = true },
-          label = { Text(stringResource(R.string.files_create_file)) },
-          leadingIcon = { Icon(Icons.Outlined.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          modifier = Modifier.testTag("create_file_button"),
-        )
-      }
-      item {
-        AssistChip(
-          onClick = {
+      } else {
+        FilesTelefyHeader(
+          title =
+            if (state.breadcrumbs.size > 1) state.breadcrumbs.last().title
+            else stringResource(R.string.files_title),
+          canNavigateBack = state.breadcrumbs.size > 1,
+          viewMode = state.viewMode,
+          showAddMenu = showAddMenu,
+          onBack = { viewModel.navigateUp() },
+          onRefresh = { viewModel.reloadCurrentDirectory() },
+          onToggleSearch = {
+            showSearchField = !showSearchField
+            if (!showSearchField) viewModel.updateSearchQuery("")
+          },
+          onOpenSort = { showSortSheet = true },
+          onToggleViewMode = viewModel::toggleViewMode,
+          onToggleAddMenu = { showAddMenu = !showAddMenu },
+          onNewFolder = {
+            showAddMenu = false
+            showCreateFolderDialog = true
+          },
+          onNewFile = {
+            showAddMenu = false
+            showCreateFileDialog = true
+          },
+          onImportMedia = {
+            showAddMenu = false
             photoPickerLauncher.launch(
               PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             )
           },
-          label = { Text(stringResource(R.string.files_import_media)) },
-          leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp)) },
-          modifier = Modifier.testTag("import_media_button"),
+          onGrantSafFolder = {
+            showAddMenu = false
+            safLauncher.launch(null)
+          },
+          onToggleHidden = {
+            showAddMenu = false
+            viewModel.toggleShowHidden()
+          },
+          onOpenSettings = {
+            showAddMenu = false
+            onNavigateSettings()
+          },
         )
       }
-    }
 
-    // Inline Search & Layout / Hidden Controls
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      OutlinedTextField(
-        value = state.searchQuery,
-        onValueChange = viewModel::updateSearchQuery,
-        placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.weight(1f).testTag("files_search_input"),
-      )
-      IconButton(
-        onClick = viewModel::toggleViewMode,
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("toggle_view_mode_button"),
-      ) {
-        Icon(
-          imageVector =
-            if (state.viewMode == ViewLayoutMode.LIST) Icons.Outlined.GridView
-            else Icons.Outlined.ViewList,
-          contentDescription =
-            stringResource(
-              if (state.viewMode == ViewLayoutMode.LIST) R.string.files_toggle_grid
-              else R.string.files_toggle_list,
-            ),
-        )
+      state.operationBanner?.let { banner ->
+        Surface(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = banner,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = viewModel::dismissBanner) {
+              Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+          }
+        }
       }
-      IconButton(
-        onClick = viewModel::toggleShowHidden,
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("toggle_hidden_button"),
-      ) {
-        Icon(
-          imageVector =
-            if (state.showHidden) Icons.Outlined.Visibility
-            else Icons.Outlined.VisibilityOff,
-          contentDescription = stringResource(R.string.files_show_hidden),
-        )
-      }
-      IconButton(
-        onClick = { viewModel.reloadCurrentDirectory() },
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("refresh_files_button"),
-      ) {
-        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.files_refresh))
-      }
-    }
 
-    if (state.breadcrumbs.isNotEmpty()) {
+      if (showSearchField || state.searchQuery.isNotEmpty()) {
+        OutlinedTextField(
+          value = state.searchQuery,
+          onValueChange = viewModel::updateSearchQuery,
+          placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1) },
+          leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+          trailingIcon = {
+            if (state.searchQuery.isNotEmpty()) {
+              IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.search_clear))
+              }
+            }
+          },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 20.dp, vertical = 6.dp)
+              .testTag("files_search_input"),
+        )
+      }
+
+      // Clean Storage Root Selector & Quick SAF access strip
       LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        itemsIndexed(state.breadcrumbs, key = { idx, crumb -> "${idx}_${crumb.uriOrPath}" }) { index, crumb ->
-          TextButton(onClick = { viewModel.navigateBreadcrumb(index) }) {
-            Text(text = crumb.title, style = MaterialTheme.typography.labelLarge)
+        item {
+          FilterChip(
+            selected = state.activeRootUri == null,
+            onClick = { viewModel.selectWorkspace(workspaceLabel) },
+            label = { Text(workspaceLabel) },
+            modifier = Modifier.testTag("root_workspace_chip"),
+          )
+        }
+        items(state.safRoots, key = { it.uriString }) { root ->
+          FilterChip(
+            selected = state.activeRootUri == root.uriString,
+            onClick = { viewModel.selectSafRoot(root) },
+            label = { Text(root.displayName) },
+          )
+        }
+        item {
+          AssistChip(
+            onClick = { safLauncher.launch(null) },
+            label = { Text(stringResource(R.string.files_grant_folder)) },
+            leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            modifier = Modifier.testTag("grant_saf_folder_button"),
+          )
+        }
+      }
+
+      if (state.breadcrumbs.size > 1) {
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 20.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          itemsIndexed(state.breadcrumbs, key = { idx, crumb -> "${idx}_${crumb.uriOrPath}" }) { index, crumb ->
+            TextButton(onClick = { viewModel.navigateBreadcrumb(index) }) {
+              Text(text = crumb.title, style = MaterialTheme.typography.labelLarge)
+            }
+            if (index < state.breadcrumbs.lastIndex) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
-          if (index < state.breadcrumbs.lastIndex) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+      }
+
+      // Clean Category Chips Row
+      LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        item(key = "filter_all") {
+          FilterChip(
+            selected = state.selectedCategory == null,
+            onClick = { viewModel.applyCategoryFilter(null) },
+            label = { Text(stringResource(R.string.files_filter_all)) },
+          )
+        }
+        items(FileCategory.entries, key = { it.name }) { category ->
+          val (labelRes, _) = categoryMetadata(category)
+          FilterChip(
+            selected = state.selectedCategory == category,
+            onClick = {
+              viewModel.applyCategoryFilter(if (state.selectedCategory == category) null else category)
+            },
+            label = { Text(stringResource(labelRes)) },
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      val listBottomPadding =
+        bottomContentPadding.calculateBottomPadding() + (if (state.isSelectionMode) 84.dp else 20.dp)
+
+      when {
+        state.isLoading -> NexDriveLoadingState()
+        state.isPermissionDenied -> {
+          Column(modifier = Modifier.padding(20.dp)) {
+            NexDriveStateCard(
+              icon = Icons.Outlined.Folder,
+              title = stringResource(R.string.files_access_title),
+              description = stringResource(R.string.files_access_desc),
+              actionLabel = stringResource(R.string.files_grant_access_cta),
+              onAction = { safLauncher.launch(null) },
+              actionTestTag = "permission_grant_saf_button",
             )
+          }
+        }
+        state.errorMessage != null -> {
+          Column(modifier = Modifier.padding(20.dp)) {
+            NexDriveStateCard(
+              icon = Icons.Outlined.ErrorOutline,
+              title = stringResource(R.string.files_error_title),
+              description = state.errorMessage.orEmpty(),
+              actionLabel = stringResource(R.string.files_retry),
+              onAction = { viewModel.reloadCurrentDirectory() },
+            )
+          }
+        }
+        state.items.isEmpty() -> {
+          Column(modifier = Modifier.padding(20.dp)) {
+            NexDriveStateCard(
+              icon = Icons.Outlined.FolderOpen,
+              title = stringResource(R.string.files_empty_folder_title),
+              description = stringResource(R.string.files_empty_folder_desc),
+              actionLabel = stringResource(R.string.files_grant_access_cta),
+              onAction = { safLauncher.launch(null) },
+            )
+          }
+        }
+        state.viewMode == ViewLayoutMode.LIST -> {
+          LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+              PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 4.dp,
+                bottom = listBottomPadding,
+              ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            items(state.items, key = { it.id }) { file ->
+              val isSelected = file.id in state.selectedIds
+              FileNodeRow(
+                file = file,
+                isSelected = isSelected,
+                onClick = {
+                  if (state.isSelectionMode) {
+                    viewModel.toggleSelection(file.id)
+                  } else if (file.isDirectory) {
+                    viewModel.openFolder(file)
+                  } else {
+                    viewModel.onFileOpened(file)
+                    if (file.category == FileCategory.AUDIO) {
+                      viewModel.openPreview(file)
+                    } else {
+                      selectedFile = file
+                    }
+                  }
+                },
+                onLongClick = { viewModel.toggleSelection(file.id) },
+                onToggleFavorite = { viewModel.toggleFavorite(file) },
+              )
+            }
+          }
+        }
+        else -> {
+          LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+              PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 4.dp,
+                bottom = listBottomPadding,
+              ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            items(state.items, key = { it.id }) { file ->
+              val isSelected = file.id in state.selectedIds
+              FileNodeGridCard(
+                file = file,
+                isSelected = isSelected,
+                onClick = {
+                  if (state.isSelectionMode) {
+                    viewModel.toggleSelection(file.id)
+                  } else if (file.isDirectory) {
+                    viewModel.openFolder(file)
+                  } else {
+                    viewModel.onFileOpened(file)
+                    if (file.category == FileCategory.AUDIO) {
+                      viewModel.openPreview(file)
+                    } else {
+                      selectedFile = file
+                    }
+                  }
+                },
+                onLongClick = { viewModel.toggleSelection(file.id) },
+                onToggleFavorite = { viewModel.toggleFavorite(file) },
+              )
+            }
           }
         }
       }
     }
 
-    LazyRow(
-      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      item(key = "filter_all") {
-        FilterChip(
-          selected = state.selectedCategory == null,
-          onClick = { viewModel.applyCategoryFilter(null) },
-          label = { Text(stringResource(R.string.files_filter_all)) },
-        )
-      }
-      items(FileCategory.entries, key = { it.name }) { category ->
-        val (labelRes, _) = categoryMetadata(category)
-        FilterChip(
-          selected = state.selectedCategory == category,
-          onClick = {
-            viewModel.applyCategoryFilter(if (state.selectedCategory == category) null else category)
+    // Floating Dark Multi-Select Action Pill Bar at Bottom (Telefy parity)
+    if (state.isSelectionMode) {
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .padding(
+              start = 16.dp,
+              end = 16.dp,
+              bottom = bottomContentPadding.calculateBottomPadding() + 8.dp,
+            ),
+      ) {
+        TelefySelectionBottomPill(
+          showMoreMenu = showSelectionMoreMenu,
+          onToggleMoreMenu = { showSelectionMoreMenu = !showSelectionMoreMenu },
+          onUpload = { viewModel.uploadToCloud(state.selectedItems) },
+          onMove = {
+            viewModel.openDestinationPicker(
+              TransferOperationMode.MOVE,
+              state.selectedItems,
+              workspaceLabel,
+            )
           },
-          label = { Text(stringResource(labelRes)) },
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { viewModel.setSort(SortField.NAME) },
-          label = { Text(stringResource(R.string.files_sort_name)) },
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { viewModel.setSort(SortField.DATE) },
-          label = { Text(stringResource(R.string.files_sort_date)) },
-        )
-      }
-      item {
-        AssistChip(
-          onClick = { viewModel.setSort(SortField.SIZE) },
-          label = { Text(stringResource(R.string.files_sort_size)) },
+          onCopy = {
+            viewModel.openDestinationPicker(
+              TransferOperationMode.COPY,
+              state.selectedItems,
+              workspaceLabel,
+            )
+          },
+          onDelete = { deleteTargets = state.selectedItems },
+          onZip = {
+            showSelectionMoreMenu = false
+            zipTargets = state.selectedItems
+          },
+          onShare = {
+            showSelectionMoreMenu = false
+            shareLocalFiles(context, state.selectedItems)
+          },
         )
       }
     }
+  }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    when {
-      state.isLoading -> NexDriveLoadingState()
-      state.isPermissionDenied -> {
-        Column(modifier = Modifier.padding(20.dp)) {
-          NexDriveStateCard(
-            icon = Icons.Outlined.LockOpen,
-            title = stringResource(R.string.files_permission_title),
-            description = stringResource(R.string.files_permission_desc),
-            actionLabel = stringResource(R.string.files_grant_folder),
-            onAction = { safLauncher.launch(null) },
-            actionTestTag = "permission_grant_saf_button",
-          )
-        }
-      }
-      state.errorMessage != null -> {
-        Column(modifier = Modifier.padding(20.dp)) {
-          NexDriveStateCard(
-            icon = Icons.Outlined.ErrorOutline,
-            title = stringResource(R.string.files_error_title),
-            description = state.errorMessage.orEmpty(),
-            actionLabel = stringResource(R.string.files_retry),
-            onAction = { viewModel.reloadCurrentDirectory() },
-          )
-        }
-      }
-      state.items.isEmpty() -> {
-        Column(modifier = Modifier.padding(20.dp)) {
-          NexDriveStateCard(
-            icon = Icons.Outlined.FolderOpen,
-            title = stringResource(R.string.files_empty_folder_title),
-            description = stringResource(R.string.files_empty_folder_desc),
-            actionLabel = stringResource(R.string.files_grant_folder),
-            onAction = { safLauncher.launch(null) },
-          )
-        }
-      }
-      state.viewMode == ViewLayoutMode.LIST -> {
-        LazyColumn(
-          modifier = Modifier.fillMaxSize(),
-          contentPadding =
-            PaddingValues(
-              start = 20.dp,
-              end = 20.dp,
-              top = 4.dp,
-              bottom = bottomContentPadding.calculateBottomPadding() + 20.dp,
-            ),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          items(state.items, key = { it.id }) { file ->
-            val isSelected = file.id in state.selectedIds
-            FileNodeRow(
-              file = file,
-              isSelected = isSelected,
-              onClick = {
-                if (state.isSelectionMode) {
-                  viewModel.toggleSelection(file.id)
-                } else if (file.isDirectory) {
-                  viewModel.openFolder(file)
-                } else {
-                  viewModel.onFileOpened(file)
-                  selectedFile = file
-                }
-              },
-              onLongClick = { viewModel.toggleSelection(file.id) },
-              onToggleFavorite = { viewModel.toggleFavorite(file) },
-            )
-          }
-        }
-      }
-      else -> {
-        LazyVerticalGrid(
-          columns = GridCells.Adaptive(minSize = 152.dp),
-          modifier = Modifier.fillMaxSize(),
-          contentPadding =
-            PaddingValues(
-              start = 20.dp,
-              end = 20.dp,
-              top = 4.dp,
-              bottom = bottomContentPadding.calculateBottomPadding() + 20.dp,
-            ),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          items(state.items, key = { it.id }) { file ->
-            val isSelected = file.id in state.selectedIds
-            FileNodeGridCard(
-              file = file,
-              isSelected = isSelected,
-              onClick = {
-                if (state.isSelectionMode) {
-                  viewModel.toggleSelection(file.id)
-                } else if (file.isDirectory) {
-                  viewModel.openFolder(file)
-                } else {
-                  viewModel.onFileOpened(file)
-                  selectedFile = file
-                }
-              },
-              onLongClick = { viewModel.toggleSelection(file.id) },
-              onToggleFavorite = { viewModel.toggleFavorite(file) },
-            )
-          }
-        }
-      }
-    }
+  if (showSortSheet) {
+    SortByBottomSheet(
+      currentField = state.sortField,
+      currentDirection = state.sortDirection,
+      onSelectSort = { field ->
+        viewModel.setSort(field)
+        showSortSheet = false
+      },
+      onDismiss = { showSortSheet = false },
+    )
   }
 
   // Create Folder Dialog
@@ -755,85 +789,350 @@ fun FilesScreen(
   }
 
   state.previewState?.let { preview ->
-    FilePreviewDialog(
-      file = preview.file,
-      textContent = preview.textContent,
-      isLoadingText = preview.isLoadingText,
-      onDismiss = viewModel::dismissPreview,
-    )
+    if (preview.file.category == FileCategory.AUDIO) {
+      val audioPlaylist =
+        remember(state.items) {
+          state.items.filter { !it.isDirectory && it.category == FileCategory.AUDIO }
+        }
+      AudioPlayerSheet(
+        initialTrack = preview.file,
+        playlist = audioPlaylist,
+        onDismiss = viewModel::dismissPreview,
+      )
+    } else {
+      FilePreviewDialog(
+        file = preview.file,
+        textContent = preview.textContent,
+        isLoadingText = preview.isLoadingText,
+        onDismiss = viewModel::dismissPreview,
+      )
+    }
   }
 }
 
 @Composable
-private fun SelectionActionHeader(
-  selectedCount: Int,
-  onClear: () -> Unit,
-  onSelectAll: () -> Unit,
-  onCopy: () -> Unit,
-  onMove: () -> Unit,
-  onZip: () -> Unit,
-  onUpload: () -> Unit,
-  onDelete: () -> Unit,
-  onShare: () -> Unit,
+private fun FilesTelefyHeader(
+  title: String,
+  canNavigateBack: Boolean,
+  viewMode: ViewLayoutMode,
+  showAddMenu: Boolean,
+  onBack: () -> Unit,
+  onRefresh: () -> Unit,
+  onToggleSearch: () -> Unit,
+  onOpenSort: () -> Unit,
+  onToggleViewMode: () -> Unit,
+  onToggleAddMenu: () -> Unit,
+  onNewFolder: () -> Unit,
+  onNewFile: () -> Unit,
+  onImportMedia: () -> Unit,
+  onGrantSafFolder: () -> Unit,
+  onToggleHidden: () -> Unit,
+  onOpenSettings: () -> Unit,
 ) {
-  Surface(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    shape = RoundedCornerShape(20.dp),
-    color = MaterialTheme.colorScheme.primary,
-    contentColor = MaterialTheme.colorScheme.onPrimary,
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+      modifier = Modifier.weight(1f),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClear, modifier = Modifier.minimumInteractiveComponentSize()) {
-          Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.files_clear_selection))
+      if (canNavigateBack) {
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+          IconButton(
+            onClick = onBack,
+            modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+              contentDescription = stringResource(R.string.cd_back),
+              modifier = Modifier.size(20.dp),
+            )
+          }
         }
-        Text(
-          text = stringResource(R.string.files_selected_count, selectedCount),
-          style = MaterialTheme.typography.titleMedium,
-        )
+        Spacer(modifier = Modifier.width(10.dp))
       }
-      LazyRow(verticalAlignment = Alignment.CenterVertically) {
-        item {
-          IconButton(onClick = onSelectAll, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.files_select_all))
-          }
-        }
-        item {
-          IconButton(onClick = onUpload, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.files_action_upload_cloud))
-          }
-        }
-        item {
-          IconButton(onClick = onZip, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.FolderZip, contentDescription = stringResource(R.string.files_action_zip))
-          }
-        }
-        item {
-          IconButton(onClick = onCopy, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.files_action_copy))
-          }
-        }
-        item {
-          IconButton(onClick = onMove, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.DriveFileMove, contentDescription = stringResource(R.string.files_action_move))
-          }
-        }
-        item {
-          IconButton(onClick = onShare, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.files_share))
-          }
-        }
-        item {
-          IconButton(onClick = onDelete, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.files_action_delete))
-          }
+      Text(
+        text = title,
+        style = MaterialTheme.typography.headlineMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FilesHeaderCircleButton(
+        onClick = onToggleSearch,
+        icon = Icons.Outlined.Search,
+        contentDescription = stringResource(R.string.search_title),
+        testTag = "files_search_toggle",
+      )
+      FilesHeaderCircleButton(
+        onClick = onOpenSort,
+        icon = Icons.AutoMirrored.Outlined.Sort,
+        contentDescription = stringResource(R.string.sort_by_title),
+        testTag = "files_sort_button",
+      )
+      FilesHeaderCircleButton(
+        onClick = onToggleViewMode,
+        icon =
+          if (viewMode == ViewLayoutMode.LIST) Icons.Outlined.GridView
+          else Icons.Outlined.ViewList,
+        contentDescription =
+          stringResource(
+            if (viewMode == ViewLayoutMode.LIST) R.string.files_toggle_grid
+            else R.string.files_toggle_list,
+          ),
+        testTag = "toggle_view_mode_button",
+      )
+      FilesHeaderCircleButton(
+        onClick = onRefresh,
+        icon = Icons.Outlined.Refresh,
+        contentDescription = stringResource(R.string.files_refresh),
+        testTag = "refresh_files_button",
+      )
+      Box {
+        FilesHeaderCircleButton(
+          onClick = onToggleAddMenu,
+          icon = Icons.Outlined.Add,
+          contentDescription = stringResource(R.string.files_new_menu),
+          testTag = "files_add_menu_button",
+        )
+        DropdownMenu(
+          expanded = showAddMenu,
+          onDismissRequest = onToggleAddMenu,
+        ) {
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_create_folder)) },
+            leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+            onClick = onNewFolder,
+            modifier = Modifier.testTag("create_folder_button"),
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_create_file)) },
+            leadingIcon = { Icon(Icons.Outlined.NoteAdd, contentDescription = null) },
+            onClick = onNewFile,
+            modifier = Modifier.testTag("create_file_button"),
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_import_media)) },
+            leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+            onClick = onImportMedia,
+            modifier = Modifier.testTag("import_media_button"),
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_grant_folder)) },
+            leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null) },
+            onClick = onGrantSafFolder,
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_show_hidden)) },
+            leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+            onClick = onToggleHidden,
+            modifier = Modifier.testTag("toggle_hidden_button"),
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.nav_settings)) },
+            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+            onClick = onOpenSettings,
+            modifier = Modifier.testTag("open_settings_button"),
+          )
         }
       }
     }
+  }
+}
+
+@Composable
+private fun FilesHeaderCircleButton(
+  onClick: () -> Unit,
+  icon: ImageVector,
+  contentDescription: String,
+  testTag: String,
+) {
+  Surface(
+    shape = CircleShape,
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+  ) {
+    IconButton(
+      onClick = onClick,
+      modifier = Modifier.size(40.dp).minimumInteractiveComponentSize().testTag(testTag),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.size(20.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun TelefySelectionTopBar(
+  selectedCount: Int,
+  onClear: () -> Unit,
+  onSelectAll: () -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        IconButton(
+          onClick = onClear,
+          modifier = Modifier.size(40.dp).minimumInteractiveComponentSize(),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.Close,
+            contentDescription = stringResource(R.string.files_clear_selection),
+          )
+        }
+      }
+      Spacer(modifier = Modifier.width(12.dp))
+      Text(
+        text = stringResource(R.string.files_selected_count, selectedCount),
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+      )
+    }
+
+    Surface(
+      shape = RoundedCornerShape(99.dp),
+      color = MaterialTheme.colorScheme.surface,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      modifier =
+        Modifier.clip(RoundedCornerShape(99.dp))
+          .clickable(onClick = onSelectAll),
+    ) {
+      Text(
+        text = stringResource(R.string.files_select_all),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun TelefySelectionBottomPill(
+  showMoreMenu: Boolean,
+  onToggleMoreMenu: () -> Unit,
+  onUpload: () -> Unit,
+  onMove: () -> Unit,
+  onCopy: () -> Unit,
+  onDelete: () -> Unit,
+  onZip: () -> Unit,
+  onShare: () -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(26.dp),
+    color = Color(0xFF141416),
+    contentColor = Color.White,
+    shadowElevation = 10.dp,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SelectionBottomAction(
+        icon = Icons.Outlined.CloudUpload,
+        label = stringResource(R.string.cloud_upload_cta),
+        onClick = onUpload,
+        modifier = Modifier.weight(1f),
+      )
+      SelectionBottomAction(
+        icon = Icons.Outlined.DriveFileMove,
+        label = stringResource(R.string.files_action_move),
+        onClick = onMove,
+        modifier = Modifier.weight(1f),
+      )
+      SelectionBottomAction(
+        icon = Icons.Outlined.ContentCopy,
+        label = stringResource(R.string.files_action_copy),
+        onClick = onCopy,
+        modifier = Modifier.weight(1f),
+      )
+      SelectionBottomAction(
+        icon = Icons.Outlined.DeleteOutline,
+        label = stringResource(R.string.files_action_delete),
+        onClick = onDelete,
+        modifier = Modifier.weight(1f),
+      )
+      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        SelectionBottomAction(
+          icon = Icons.Outlined.MoreVert,
+          label = stringResource(R.string.files_more_actions),
+          onClick = onToggleMoreMenu,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        DropdownMenu(
+          expanded = showMoreMenu,
+          onDismissRequest = onToggleMoreMenu,
+        ) {
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_action_zip)) },
+            leadingIcon = { Icon(Icons.Outlined.FolderZip, contentDescription = null) },
+            onClick = onZip,
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.files_share)) },
+            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+            onClick = onShare,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SelectionBottomAction(
+  icon: ImageVector,
+  label: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .minimumInteractiveComponentSize()
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+        .padding(vertical = 4.dp, horizontal = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = label,
+      tint = Color.White,
+      modifier = Modifier.size(20.dp),
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = Color.White.copy(alpha = 0.85f),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 

@@ -6,13 +6,16 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.common.DiagnosticLogger
 import com.example.core.database.NexDriveDatabase
+import com.example.core.database.CloudFileEntity
 import com.example.core.security.SecureCredentialStore
 import com.example.data.CloudRepositoryImpl
 import com.example.data.PreferencesRepositoryImpl
 import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdChannelInfo
+import com.nexdrive.telegram.tdlib.TdChatSummary
 import com.nexdrive.telegram.tdlib.TdConnectionState
+import com.nexdrive.telegram.tdlib.TdCredentialSource
 import com.nexdrive.telegram.tdlib.TdDownloadRequest
 import com.nexdrive.telegram.tdlib.TdLibClientBoundary
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
@@ -20,6 +23,7 @@ import com.nexdrive.telegram.tdlib.TdLibNativeStatus
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdMessageSendEvent
 import com.nexdrive.telegram.tdlib.TdOperationResult
+import com.nexdrive.telegram.tdlib.TdSyncedCloudMessage
 import com.nexdrive.telegram.tdlib.TdUploadProgressEvent
 import com.nexdrive.telegram.tdlib.TdUploadRequest
 import com.nexdrive.telegram.tdlib.TdUploadResult
@@ -177,6 +181,112 @@ class Phase3CloudRobolectricTest {
     assertEquals(0, stagingDir.listFiles()?.size ?: 0)
   }
 
+  @Test
+  fun `triggerManualSync indexes Telegram messages and preserves existing folder assignment`() = runBlocking {
+    val fakeBoundary = FakeCloudTdBoundary()
+    val repo =
+      CloudRepositoryImpl(
+        context = context,
+        database = database,
+        credentialStore = SecureCredentialStore(context),
+        tdLibBoundary = fakeBoundary,
+        preferencesRepository = preferencesRepo,
+        logger = DiagnosticLogger(),
+      )
+
+    val customFolder =
+      repo.createCloudFolder(
+        name = "Albums",
+        parentId = null,
+        colorHex = 0xFF111111L,
+        iconKey = "folder",
+        driveType = TdLogicalDriveType.SAVED_MESSAGES,
+      ).getOrThrow()
+    // Pre-existing file already moved to custom folder by user.
+    database.cloudIndexDao().upsertFiles(
+      listOf(
+        CloudFileEntity(
+          id = "tg_111_501",
+          folderId = customFolder.id,
+          telegramChatId = 111L,
+          telegramMessageId = 501L,
+          name = "vacation.jpg",
+          sizeBytes = 2048L,
+          mimeType = "image/jpeg",
+          category = "IMAGES",
+          sha256 = null,
+          updatedAtMillis = 1000L,
+        ),
+      ),
+    )
+
+    fakeBoundary.syncedMessagesResult =
+      TdOperationResult.Success(
+        listOf(
+          TdSyncedCloudMessage(
+            chatId = 111L,
+            messageId = 501L,
+            telegramFileId = 71,
+            thumbnailFileId = 0,
+            fileName = "vacation.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 2048L,
+            dateMillis = 2000L,
+            caption = "",
+          ),
+          TdSyncedCloudMessage(
+            chatId = 111L,
+            messageId = 502L,
+            telegramFileId = 72,
+            thumbnailFileId = 73,
+            fileName = "notes_raw.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 4096L,
+            dateMillis = 3000L,
+            caption = """{"nexdrive_v":1,"drive":"SAVED_MESSAGES","folderId":"${customFolder.id}","name":"notes.pdf"}""",
+          ),
+        ),
+      )
+
+    val syncRes = repo.triggerManualSync(TdLogicalDriveType.SAVED_MESSAGES)
+    assertTrue(syncRes is TdOperationResult.Success)
+
+    val filesInCustomFolder = repo.observeCloudFiles(customFolder.id).first()
+    assertEquals(2, filesInCustomFolder.size)
+    assertTrue(filesInCustomFolder.any { it.name == "vacation.jpg" && it.telegramMessageId == 501L })
+    assertTrue(filesInCustomFolder.any { it.name == "notes.pdf" && it.telegramMessageId == 502L })
+    assertEquals(1, fakeBoundary.thumbnailDownloadsRequested.size)
+    assertEquals(73, fakeBoundary.thumbnailDownloadsRequested.first())
+  }
+
+  @Test
+  fun `logout preserves saved API credentials while clearing cloud caches and private channel link`() = runBlocking {
+    val fakeBoundary = FakeCloudTdBoundary()
+    val repo =
+      CloudRepositoryImpl(
+        context = context,
+        database = database,
+        credentialStore = SecureCredentialStore(context),
+        tdLibBoundary = fakeBoundary,
+        preferencesRepository = preferencesRepo,
+        logger = DiagnosticLogger(),
+      )
+
+    val credsFile = File(context.filesDir, "nexdrive_td_creds.enc").apply { writeText("encrypted-stub") }
+    val thumbFile = repo.cloudThumbnailFileFor(111L, 999L).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+    preferencesRepo.setPrivateChannel(-1005555L, "Temp Channel")
+
+    val logoutRes = repo.logout()
+    assertTrue(logoutRes is TdOperationResult.Success)
+    assertTrue(fakeBoundary.logoutCalled)
+    assertTrue("Saved API credentials file must be preserved across sign out", credsFile.exists())
+    assertFalse("Cached thumbnails should be wiped on sign out", thumbFile.exists())
+
+    val prefs = preferencesRepo.preferences.first()
+    assertEquals(0L, prefs.privateChannelChatId)
+    assertEquals(TdLogicalDriveType.SAVED_MESSAGES, prefs.activeCloudDrive)
+  }
+
   private class FakeCloudTdBoundary : TdLibClientBoundary {
     override val authorizationState: StateFlow<TdAuthorizationState> =
       MutableStateFlow(TdAuthorizationState.Ready(userId = 111L, displayName = "Test", username = "test", phoneMasked = "+880***"))
@@ -197,6 +307,10 @@ class Phase3CloudRobolectricTest {
 
     var nextUploadResult: TdOperationResult<TdUploadResult> = TdOperationResult.Failure(500, "Unset")
     var lastUploadRequest: TdUploadRequest? = null
+    var availableConversationsResult: TdOperationResult<List<TdChatSummary>> = TdOperationResult.Success(emptyList())
+    var syncedMessagesResult: TdOperationResult<List<TdSyncedCloudMessage>> = TdOperationResult.Success(emptyList())
+    val thumbnailDownloadsRequested = mutableListOf<Int>()
+    var logoutCalled = false
 
     override suspend fun initialize(sessionRootDir: File, credentials: TdApiCredentials?) = Unit
     override suspend fun reconnect(): TdOperationResult<Unit> = TdOperationResult.Success(Unit)
@@ -212,6 +326,18 @@ class Phase3CloudRobolectricTest {
       TdOperationResult.Failure(500, "Not used")
     override suspend fun listPrivateChannels(): TdOperationResult<List<TdChannelInfo>> =
       TdOperationResult.Success(emptyList())
+    override suspend fun listAvailableConversations(): TdOperationResult<List<TdChatSummary>> =
+      availableConversationsResult
+    override suspend fun syncChatHistory(targetChatId: Long, limit: Int): TdOperationResult<List<TdSyncedCloudMessage>> =
+      syncedMessagesResult
+    override suspend fun downloadThumbnail(telegramFileId: Int, destinationPath: String): TdOperationResult<String> {
+      thumbnailDownloadsRequested.add(telegramFileId)
+      File(destinationPath).apply {
+        parentFile?.mkdirs()
+        writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
+      }
+      return TdOperationResult.Success(destinationPath)
+    }
     override suspend fun dispatchUpload(request: TdUploadRequest): TdOperationResult<String> =
       when (val res = dispatchUploadDetailed(request)) {
         is TdOperationResult.Success -> TdOperationResult.Success(res.data.messageKey)
@@ -223,6 +349,9 @@ class Phase3CloudRobolectricTest {
     }
     override suspend fun dispatchDownload(request: TdDownloadRequest): TdOperationResult<String> =
       TdOperationResult.Failure(500, "Not used")
-    override suspend fun logout(): TdOperationResult<Unit> = TdOperationResult.Success(Unit)
+    override suspend fun logout(): TdOperationResult<Unit> {
+      logoutCalled = true
+      return TdOperationResult.Success(Unit)
+    }
   }
 }

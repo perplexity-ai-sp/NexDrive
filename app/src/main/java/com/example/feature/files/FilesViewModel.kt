@@ -236,6 +236,18 @@ class FilesViewModel(
     loadDirectory(null, resetCrumbs = false)
   }
 
+  fun openDownloadsFolder(workspaceLabel: String, downloadsLabel: String, downloadsPath: String) {
+    clearSelection()
+    activeRootState.value = null
+    java.io.File(downloadsPath).mkdirs()
+    breadcrumbsState.value =
+      listOf(
+        BreadcrumbNode(workspaceLabel, ""),
+        BreadcrumbNode(downloadsLabel, downloadsPath),
+      )
+    loadDirectory(downloadsPath, resetCrumbs = false)
+  }
+
   fun openFolder(folder: FileNode) {
     clearSelection()
     val updated = breadcrumbsState.value + BreadcrumbNode(folder.name, folder.uriOrPath)
@@ -562,6 +574,8 @@ class FilesViewModel(
           SortField.NAME -> a.name.lowercase().compareTo(b.name.lowercase())
           SortField.DATE -> a.lastModifiedMillis.compareTo(b.lastModifiedMillis)
           SortField.SIZE -> a.sizeBytes.compareTo(b.sizeBytes)
+          SortField.TYPE ->
+            compareValuesBy(a, b, { it.category.name }, { it.extension.lowercase() }, { it.name.lowercase() })
         }
       if (direction == SortDirection.ASC) base else -base
     }

@@ -4,18 +4,25 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.core.common.FileCategoryClassifier
+import com.example.core.designsystem.isTextPreviewable
 import com.example.domain.CloudFileItem
 import com.example.domain.CloudFolderNode
 import com.example.domain.CloudRepository
 import com.example.domain.CloudSyncInfo
 import com.example.domain.FileCategory
+import com.example.domain.FileNode
+import com.example.domain.FileSource
 import com.example.domain.PreferencesRepository
 import com.example.domain.SortDirection
 import com.example.domain.SortField
 import com.example.domain.StorageRepository
 import com.example.domain.TransferTaskItem
+import com.example.domain.ViewLayoutMode
+import com.example.feature.files.FilePreviewUiState
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdChannelInfo
+import com.nexdrive.telegram.tdlib.TdChatSummary
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdCredentialSource
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
@@ -33,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class CloudViewStage {
@@ -46,6 +54,7 @@ data class CloudUiState(
   val privateChannelChatId: Long = 0L,
   val privateChannelTitle: String = "",
   val availableChannels: List<TdChannelInfo> = emptyList(),
+  val availableConversations: List<TdChatSummary> = emptyList(),
   val isLoadingChannels: Boolean = false,
   val isUploading: Boolean = false,
   val isSubmittingAuth: Boolean = false,
@@ -59,11 +68,14 @@ data class CloudUiState(
   val files: List<CloudFileItem> = emptyList(),
   val syncInfo: CloudSyncInfo? = null,
   val transfers: List<TransferTaskItem> = emptyList(),
-  val sortField: SortField = SortField.NAME,
-  val sortDirection: SortDirection = SortDirection.ASC,
+  val sortField: SortField = SortField.DATE,
+  val sortDirection: SortDirection = SortDirection.DESC,
+  val viewMode: ViewLayoutMode = ViewLayoutMode.GRID,
+  val searchQuery: String = "",
   val categoryFilter: FileCategory? = null,
   val feedbackMessage: String? = null,
   val isFeedbackError: Boolean = false,
+  val previewState: FilePreviewUiState? = null,
 )
 
 private data class FeedbackBannerState(
@@ -82,12 +94,16 @@ class CloudViewModel(
   private val feedbackState = MutableStateFlow<FeedbackBannerState?>(null)
   private val stageState = MutableStateFlow(CloudViewStage.ONBOARDING)
   private val currentFolderIdState = MutableStateFlow<String?>(null)
-  private val sortState = MutableStateFlow(SortField.NAME to SortDirection.ASC)
+  private val sortState = MutableStateFlow(SortField.DATE to SortDirection.DESC)
+  private val viewModeState = MutableStateFlow(ViewLayoutMode.GRID)
+  private val searchQueryState = MutableStateFlow("")
   private val categoryFilterState = MutableStateFlow<FileCategory?>(null)
   private val availableChannelsState = MutableStateFlow<List<TdChannelInfo>>(emptyList())
+  private val availableConversationsState = MutableStateFlow<List<TdChatSummary>>(emptyList())
   private val loadingChannelsState = MutableStateFlow(false)
   private val uploadingState = MutableStateFlow(false)
   private val submittingAuthState = MutableStateFlow(false)
+  private val previewUiState = MutableStateFlow<FilePreviewUiState?>(null)
 
   private val foldersFlow =
     preferencesRepository.preferences.flatMapLatest { prefs ->
@@ -95,10 +111,16 @@ class CloudViewModel(
     }
 
   private val filesFlow =
-    combine(currentFolderIdState, preferencesRepository.preferences) { folderId, prefs ->
-      folderId ?: if (prefs.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
-    }.flatMapLatest { targetFolderId ->
-      cloudRepository.observeCloudFiles(targetFolderId)
+    combine(currentFolderIdState, preferencesRepository.preferences, searchQueryState) { folderId, prefs, query ->
+      Triple(folderId, prefs, query)
+    }.flatMapLatest { (folderId, prefs, query) ->
+      if (query.isNotBlank()) {
+        cloudRepository.observeCloudFiles(null)
+      } else {
+        val targetFolderId =
+          folderId ?: if (prefs.activeCloudDrive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
+        cloudRepository.observeCloudFiles(targetFolderId)
+      }
     }
 
   private val syncInfoFlow =
@@ -108,13 +130,16 @@ class CloudViewModel(
 
   val uiState: StateFlow<CloudUiState> =
     combine(
-        combine(stageState, preferencesRepository.preferences, currentFolderIdState, sortState, categoryFilterState) {
-          stage,
-          prefs,
-          folderId,
-          sort,
-          category ->
-          Tuple5(stage, prefs, folderId, sort, category)
+        combine(
+          stageState,
+          preferencesRepository.preferences,
+          currentFolderIdState,
+          sortState,
+          combine(categoryFilterState, viewModeState, searchQueryState) { cat, mode, query ->
+            FilterAndView(cat, mode, query)
+          },
+        ) { stage, prefs, folderId, sort, filterAndView ->
+          NavArgs(stage, prefs, folderId, sort, filterAndView)
         },
         combine(
           cloudRepository.authorizationState,
@@ -123,86 +148,119 @@ class CloudViewModel(
           syncInfoFlow,
           feedbackState,
         ) { auth, conn, diag, sync, feedback ->
-          Tuple5(auth, conn, diag, sync, feedback)
+          StatusArgs(auth, conn, diag, sync, feedback)
         },
         combine(
           foldersFlow,
           filesFlow,
           cloudRepository.observeTransfers(),
-          availableChannelsState,
-          combine(loadingChannelsState, uploadingState, submittingAuthState) { loadingCh, uploading, submittingAuth ->
-            UiFlags(loadingCh, uploading, submittingAuth)
+          combine(availableChannelsState, availableConversationsState) { ch, conv -> ch to conv },
+          combine(loadingChannelsState, uploadingState, submittingAuthState, previewUiState) {
+            loadingCh,
+            uploading,
+            submittingAuth,
+            preview ->
+            UiFlags(loadingCh, uploading, submittingAuth, preview)
           },
-        ) { folders, files, transfers, channels, flags ->
-          DataSlice(folders, files, transfers, channels, flags.isLoadingChannels, flags.isUploading, flags.isSubmittingAuth)
+        ) { folders, files, transfers, chatsPair, flags ->
+          DataSlice(
+            folders = folders,
+            files = files,
+            transfers = transfers,
+            channels = chatsPair.first,
+            conversations = chatsPair.second,
+            flags = flags,
+          )
         },
       ) { navArgs, statusArgs, dataArgs ->
-        val (requestedStage, prefs, currentFolderId, sortPair, categoryFilter) = navArgs
-        val (auth, conn, diag, syncInfo, feedback) = statusArgs
-        val drive = prefs.activeCloudDrive
-
+        val drive = navArgs.prefs.activeCloudDrive
         val effectiveStage =
           if (
-            auth is TdAuthorizationState.Ready ||
-              auth is TdAuthorizationState.WaitingCode ||
-              auth is TdAuthorizationState.WaitingPassword ||
-              auth is TdAuthorizationState.WaitingEmailAddress ||
-              auth is TdAuthorizationState.WaitingEmailCode ||
-              auth is TdAuthorizationState.WaitingRegistration ||
-              auth is TdAuthorizationState.Error ||
-              auth is TdAuthorizationState.Closed
+            statusArgs.auth is TdAuthorizationState.Ready ||
+              statusArgs.auth is TdAuthorizationState.WaitingCode ||
+              statusArgs.auth is TdAuthorizationState.WaitingPassword ||
+              statusArgs.auth is TdAuthorizationState.WaitingEmailAddress ||
+              statusArgs.auth is TdAuthorizationState.WaitingEmailCode ||
+              statusArgs.auth is TdAuthorizationState.WaitingRegistration ||
+              statusArgs.auth is TdAuthorizationState.Error ||
+              statusArgs.auth is TdAuthorizationState.Closed
           ) {
             CloudViewStage.AUTH_FLOW
           } else {
-            requestedStage
+            navArgs.requestedStage
           }
 
-        val childFolders = dataArgs.folders.filter { it.parentId == currentFolderId }
+        val q = navArgs.filterAndView.searchQuery.trim()
+        val childFolders =
+          dataArgs.folders.filter { folder ->
+            if (q.isNotEmpty()) folder.name.contains(q, ignoreCase = true)
+            else folder.parentId == navArgs.currentFolderId
+          }
         val sortedFolders =
-          when (sortPair.first) {
-            SortField.NAME -> childFolders.sortedBy { it.name.lowercase() }
+          when (navArgs.sort.first) {
+            SortField.NAME,
+            SortField.TYPE -> childFolders.sortedBy { it.name.lowercase() }
             SortField.DATE -> childFolders.sortedBy { it.updatedAtMillis }
             SortField.SIZE -> childFolders.sortedBy { it.itemCount }
-          }.let { if (sortPair.second == SortDirection.DESC) it.reversed() else it }
+          }.let { if (navArgs.sort.second == SortDirection.DESC) it.reversed() else it }
 
+        val targetRootId = if (drive == TdLogicalDriveType.PRIVATE_CHANNEL) "root_channel" else "root"
         val filteredFiles =
           dataArgs.files
-            .filter { categoryFilter == null || it.category == categoryFilter }
+            .filter { file ->
+              val catMatch =
+                navArgs.filterAndView.categoryFilter == null || file.category == navArgs.filterAndView.categoryFilter
+              val queryMatch = q.isEmpty() || file.name.contains(q, ignoreCase = true)
+              val driveMatch =
+                if (q.isNotEmpty()) {
+                  drive == TdLogicalDriveType.SAVED_MESSAGES && !file.folderId.startsWith("root_channel") ||
+                    drive == TdLogicalDriveType.PRIVATE_CHANNEL &&
+                    (file.telegramChatId == navArgs.prefs.privateChannelChatId || file.folderId == targetRootId)
+                } else {
+                  true
+                }
+              catMatch && queryMatch && driveMatch
+            }
             .let { list ->
-              when (sortPair.first) {
+              when (navArgs.sort.first) {
                 SortField.NAME -> list.sortedBy { it.name.lowercase() }
                 SortField.DATE -> list.sortedBy { it.updatedAtMillis }
                 SortField.SIZE -> list.sortedBy { it.sizeBytes }
+                SortField.TYPE -> list.sortedWith(compareBy({ it.category.name }, { it.mimeType.lowercase() }, { it.name.lowercase() }))
               }
             }
-            .let { if (sortPair.second == SortDirection.DESC) it.reversed() else it }
+            .let { if (navArgs.sort.second == SortDirection.DESC) it.reversed() else it }
 
-        val breadcrumbs = buildBreadcrumbs(dataArgs.folders, currentFolderId)
+        val breadcrumbs = buildBreadcrumbs(dataArgs.folders, navArgs.currentFolderId)
 
         CloudUiState(
           stage = effectiveStage,
           activeDrive = drive,
-          privateChannelChatId = prefs.privateChannelChatId,
-          privateChannelTitle = prefs.privateChannelTitle,
+          privateChannelChatId = navArgs.prefs.privateChannelChatId,
+          privateChannelTitle = navArgs.prefs.privateChannelTitle,
           availableChannels = dataArgs.channels,
-          isLoadingChannels = dataArgs.isLoadingChannels,
-          isUploading = dataArgs.isUploading,
-          isSubmittingAuth = dataArgs.isSubmittingAuth,
-          currentFolderId = currentFolderId,
+          availableConversations = dataArgs.conversations,
+          isLoadingChannels = dataArgs.flags.isLoadingChannels,
+          isUploading = dataArgs.flags.isUploading,
+          isSubmittingAuth = dataArgs.flags.isSubmittingAuth,
+          currentFolderId = navArgs.currentFolderId,
           breadcrumbs = breadcrumbs,
-          authState = auth,
-          connectionState = conn,
-          diagnostics = diag,
-          credentialSource = diag.credentialSource,
+          authState = statusArgs.auth,
+          connectionState = statusArgs.conn,
+          diagnostics = statusArgs.diag,
+          credentialSource = statusArgs.diag.credentialSource,
           folders = sortedFolders,
           files = filteredFiles,
-          syncInfo = syncInfo,
+          syncInfo = statusArgs.syncInfo,
           transfers = dataArgs.transfers,
-          sortField = sortPair.first,
-          sortDirection = sortPair.second,
-          categoryFilter = categoryFilter,
-          feedbackMessage = feedback?.message,
-          isFeedbackError = feedback?.isError ?: false,
+          sortField = navArgs.sort.first,
+          sortDirection = navArgs.sort.second,
+          viewMode = navArgs.filterAndView.viewMode,
+          searchQuery = navArgs.filterAndView.searchQuery,
+          categoryFilter = navArgs.filterAndView.categoryFilter,
+          feedbackMessage = statusArgs.feedback?.message,
+          isFeedbackError = statusArgs.feedback?.isError ?: false,
+          previewState = dataArgs.flags.preview,
         )
       }
       .flowOn(Dispatchers.Default)
@@ -249,6 +307,7 @@ class CloudViewModel(
     feedbackState.value = null
     viewModelScope.launch {
       preferencesRepository.setActiveCloudDrive(driveType)
+      cloudRepository.triggerManualSync(driveType)
     }
   }
 
@@ -263,13 +322,23 @@ class CloudViewModel(
     return true
   }
 
+  fun toggleViewMode() {
+    viewModeState.value =
+      if (viewModeState.value == ViewLayoutMode.GRID) ViewLayoutMode.LIST
+      else ViewLayoutMode.GRID
+  }
+
+  fun updateSearchQuery(query: String) {
+    searchQueryState.value = query
+  }
+
   fun setSort(field: SortField) {
     val current = sortState.value
     val nextDir =
       if (current.first == field) {
         if (current.second == SortDirection.ASC) SortDirection.DESC else SortDirection.ASC
       } else {
-        SortDirection.ASC
+        if (field == SortField.DATE || field == SortField.SIZE) SortDirection.DESC else SortDirection.ASC
       }
     sortState.value = field to nextDir
   }
@@ -282,6 +351,60 @@ class CloudViewModel(
     feedbackState.value = null
   }
 
+  fun getThumbnailFile(file: CloudFileItem): File? {
+    val candidate = cloudRepository.cloudThumbnailFileFor(file.telegramChatId, file.telegramMessageId)
+    return if (candidate.exists() && candidate.length() > 0L) candidate else null
+  }
+
+  fun toggleCloudFavorite(file: CloudFileItem) {
+    viewModelScope.launch {
+      cloudRepository.toggleCloudFavorite(file)
+    }
+  }
+
+  fun findLocalDownloadedCopy(file: CloudFileItem): File? {
+    val cleanName = file.name.replace('/', '_').replace('\\', '_').ifBlank { return null }
+    val dir = File(downloadsDirPath)
+    val exact = File(dir, cleanName)
+    if (exact.exists() && exact.length() > 0L) return exact
+    return null
+  }
+
+  fun openDownloadedPreview(file: CloudFileItem) {
+    val local = findLocalDownloadedCopy(file) ?: return
+    val node =
+      FileNode(
+        id = file.id,
+        name = local.name,
+        uriOrPath = local.absolutePath,
+        parentUriOrPath = local.parent ?: downloadsDirPath,
+        isDirectory = false,
+        sizeBytes = local.length(),
+        lastModifiedMillis = local.lastModified(),
+        mimeType = file.mimeType,
+        extension = FileCategoryClassifier.extensionOf(local.name),
+        category = file.category,
+        source = FileSource.LOCAL_WORKSPACE,
+        isHidden = local.name.startsWith("."),
+        isFavorite = file.isFavorite,
+      )
+    val isText = isTextPreviewable(node)
+    previewUiState.value = FilePreviewUiState(file = node, isLoadingText = isText)
+    if (isText) {
+      viewModelScope.launch {
+        val text = storageRepository.readTextPreview(node).getOrElse { it.message.orEmpty() }
+        previewUiState.update { current ->
+          if (current?.file?.id == node.id) current.copy(textContent = text, isLoadingText = false)
+          else current
+        }
+      }
+    }
+  }
+
+  fun dismissPreview() {
+    previewUiState.value = null
+  }
+
   fun createPrivateChannel(title: String, successTemplate: String) {
     viewModelScope.launch {
       loadingChannelsState.value = true
@@ -290,6 +413,7 @@ class CloudViewModel(
           currentFolderIdState.value = null
           feedbackState.value = FeedbackBannerState(String.format(successTemplate, res.data.title), isError = false)
           loadAvailableChannelsInternal()
+          loadAvailableConversationsInternal()
         }
         is TdOperationResult.Failure -> {
           feedbackState.value = FeedbackBannerState(res.message, isError = true)
@@ -307,9 +431,24 @@ class CloudViewModel(
     }
   }
 
+  fun loadAvailableConversations() {
+    viewModelScope.launch {
+      loadingChannelsState.value = true
+      loadAvailableConversationsInternal()
+      loadingChannelsState.value = false
+    }
+  }
+
   private suspend fun loadAvailableChannelsInternal() {
     when (val res = cloudRepository.listPrivateChannels()) {
       is TdOperationResult.Success -> availableChannelsState.value = res.data
+      is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
+    }
+  }
+
+  private suspend fun loadAvailableConversationsInternal() {
+    when (val res = cloudRepository.listAvailableConversations()) {
+      is TdOperationResult.Success -> availableConversationsState.value = res.data
       is TdOperationResult.Failure -> feedbackState.value = FeedbackBannerState(res.message, isError = true)
     }
   }
@@ -319,6 +458,22 @@ class CloudViewModel(
       preferencesRepository.setPrivateChannel(channel.chatId, channel.title)
       currentFolderIdState.value = null
       feedbackState.value = FeedbackBannerState(String.format(successTemplate, channel.title), isError = false)
+      cloudRepository.triggerManualSync(TdLogicalDriveType.PRIVATE_CHANNEL)
+    }
+  }
+
+  fun selectConversation(chat: TdChatSummary, successTemplate: String) {
+    viewModelScope.launch {
+      currentFolderIdState.value = null
+      if (chat.isSavedMessages) {
+        preferencesRepository.setActiveCloudDrive(TdLogicalDriveType.SAVED_MESSAGES)
+        feedbackState.value = FeedbackBannerState(String.format(successTemplate, chat.title), isError = false)
+        cloudRepository.triggerManualSync(TdLogicalDriveType.SAVED_MESSAGES)
+      } else {
+        preferencesRepository.setPrivateChannel(chat.chatId, chat.title)
+        feedbackState.value = FeedbackBannerState(String.format(successTemplate, chat.title), isError = false)
+        cloudRepository.triggerManualSync(TdLogicalDriveType.PRIVATE_CHANNEL)
+      }
     }
   }
 
@@ -597,18 +752,33 @@ class CloudViewModel(
     return chain.reversed()
   }
 
-  private data class Tuple5<A, B, C, D, E>(
-    val a: A,
-    val b: B,
-    val c: C,
-    val d: D,
-    val e: E,
+  private data class FilterAndView(
+    val categoryFilter: FileCategory?,
+    val viewMode: ViewLayoutMode,
+    val searchQuery: String,
+  )
+
+  private data class NavArgs(
+    val requestedStage: CloudViewStage,
+    val prefs: com.example.domain.UserPreferences,
+    val currentFolderId: String?,
+    val sort: Pair<SortField, SortDirection>,
+    val filterAndView: FilterAndView,
+  )
+
+  private data class StatusArgs(
+    val auth: TdAuthorizationState,
+    val conn: TdConnectionState,
+    val diag: TdLibDiagnostics,
+    val syncInfo: CloudSyncInfo?,
+    val feedback: FeedbackBannerState?,
   )
 
   private data class UiFlags(
     val isLoadingChannels: Boolean,
     val isUploading: Boolean,
     val isSubmittingAuth: Boolean,
+    val preview: FilePreviewUiState?,
   )
 
   private data class DataSlice(
@@ -616,9 +786,8 @@ class CloudViewModel(
     val files: List<CloudFileItem>,
     val transfers: List<TransferTaskItem>,
     val channels: List<TdChannelInfo>,
-    val isLoadingChannels: Boolean,
-    val isUploading: Boolean,
-    val isSubmittingAuth: Boolean,
+    val conversations: List<TdChatSummary>,
+    val flags: UiFlags,
   )
 
   class Factory(

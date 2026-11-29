@@ -39,6 +39,7 @@ enum class SortField {
   NAME,
   DATE,
   SIZE,
+  TYPE,
 }
 
 enum class SortDirection {

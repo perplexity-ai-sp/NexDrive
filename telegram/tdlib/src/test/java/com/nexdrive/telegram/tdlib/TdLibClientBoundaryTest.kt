@@ -146,6 +146,18 @@ class TdLibClientBoundaryTest {
     val listRes = unreadyBoundary.listPrivateChannels()
     assertTrue(listRes is TdOperationResult.Failure)
     assertTrue((listRes as TdOperationResult.Failure).requiresNativeLibrary)
+
+    val convRes = unreadyBoundary.listAvailableConversations()
+    assertTrue(convRes is TdOperationResult.Failure)
+    assertTrue((convRes as TdOperationResult.Failure).requiresNativeLibrary)
+
+    val syncRes = unreadyBoundary.syncChatHistory(targetChatId = 0L)
+    assertTrue(syncRes is TdOperationResult.Failure)
+    assertTrue((syncRes as TdOperationResult.Failure).requiresNativeLibrary)
+
+    val thumbRes = unreadyBoundary.downloadThumbnail(telegramFileId = 1, destinationPath = "${tempFolder.root.absolutePath}/t.jpg")
+    assertTrue(thumbRes is TdOperationResult.Failure)
+    assertTrue((thumbRes as TdOperationResult.Failure).requiresNativeLibrary)
   }
 
   @Test

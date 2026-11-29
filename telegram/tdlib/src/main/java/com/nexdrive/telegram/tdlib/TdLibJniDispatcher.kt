@@ -459,6 +459,273 @@ internal class TdLibJniDispatcher {
     return TdOperationResult.Success(channels)
   }
 
+  suspend fun listAvailableConversations(): TdOperationResult<List<TdChatSummary>> {
+    if (!isClientActive) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "TDLib client is not active",
+        requiresNativeLibrary = true,
+      )
+    }
+    val items =
+      mutableListOf(
+        TdChatSummary(
+          chatId = 0L,
+          title = "Saved Messages",
+          kindLabel = "Personal Cloud",
+          isSavedMessages = true,
+        ),
+      )
+    val mainChatList = instantiateTdObject("org.drinkless.tdlib.TdApi\$ChatListMain") {}
+    val loadChatsFn =
+      instantiateTdObject("org.drinkless.tdlib.TdApi\$LoadChats") { obj ->
+        setFieldIfPresent(obj, "chatList", mainChatList)
+        setFieldIfPresent(obj, "limit", 80)
+      }
+    if (loadChatsFn != null) {
+      sendAwait(loadChatsFn, timeoutMs = 10_000L)
+    }
+    val getChatsFn =
+      instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChats") { obj ->
+        setFieldIfPresent(obj, "chatList", mainChatList)
+        setFieldIfPresent(obj, "limit", 80)
+      } ?: return TdOperationResult.Success(items)
+
+    val chatsObj = sendAwait(getChatsFn, timeoutMs = 15_000L).getOrNull()
+      ?: return TdOperationResult.Success(items)
+    val selfUserId = resolveSelfUserId() ?: 0L
+    val chatIds = getLongArrayField(chatsObj, "chatIds") ?: LongArray(0)
+    for (chatId in chatIds) {
+      val getChatFn =
+        instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChat") { obj ->
+          setFieldIfPresent(obj, "chatId", chatId)
+        } ?: continue
+      val chatObj = sendAwait(getChatFn, timeoutMs = 5_000L).getOrNull() ?: continue
+      val chatType = getFieldValue(chatObj, "type") ?: continue
+      val typeName = chatType.javaClass.simpleName
+      if (typeName == "ChatTypeSecret") continue
+      if (typeName == "ChatTypePrivate") {
+        val userId = getLongField(chatType, "userId") ?: 0L
+        if (userId == 0L || userId == selfUserId) continue
+      }
+      val title = getStringField(chatObj, "title").orEmpty().ifBlank { "Chat $chatId" }
+      val isChannel =
+        typeName == "ChatTypeSupergroup" && (getBooleanField(chatType, "isChannel") ?: false)
+      val isGroup =
+        typeName == "ChatTypeBasicGroup" || (typeName == "ChatTypeSupergroup" && !isChannel)
+      val kindLabel =
+        when {
+          isChannel -> "Channel"
+          isGroup -> "Group"
+          else -> "Private Chat"
+        }
+      items.add(
+        TdChatSummary(
+          chatId = chatId,
+          title = title,
+          kindLabel = kindLabel,
+          isSavedMessages = false,
+          isChannel = isChannel,
+          isGroup = isGroup,
+        ),
+      )
+    }
+    return TdOperationResult.Success(items)
+  }
+
+  suspend fun syncChatHistory(
+    targetChatId: Long,
+    limit: Int = 100,
+  ): TdOperationResult<List<TdSyncedCloudMessage>> {
+    if (!isClientActive) {
+      return TdOperationResult.Failure(
+        code = 503,
+        message = "TDLib client is not active",
+        requiresNativeLibrary = true,
+      )
+    }
+    val resolvedChatId =
+      if (targetChatId != 0L) {
+        val getChatFn =
+          instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChat") { obj ->
+            setFieldIfPresent(obj, "chatId", targetChatId)
+          } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build GetChat")
+        if (sendAwait(getChatFn, timeoutMs = 10_000L).isFailure) {
+          val mainChatList = instantiateTdObject("org.drinkless.tdlib.TdApi\$ChatListMain") {}
+          val loadChatsFn =
+            instantiateTdObject("org.drinkless.tdlib.TdApi\$LoadChats") { obj ->
+              setFieldIfPresent(obj, "chatList", mainChatList)
+              setFieldIfPresent(obj, "limit", 100)
+            }
+          if (loadChatsFn != null) sendAwait(loadChatsFn, timeoutMs = 10_000L)
+          sendAwait(getChatFn, timeoutMs = 10_000L).getOrElse {
+            return TdOperationResult.Failure(
+              code = 404,
+              message = "Linked Telegram conversation not found. Switch to Saved Messages or pick another chat.",
+            )
+          }
+        }
+        targetChatId
+      } else {
+        val userId = resolveSelfUserId()
+          ?: return TdOperationResult.Failure(code = 401, message = "Unable to resolve Saved Messages chat")
+        val createChatFn =
+          instantiateTdObject("org.drinkless.tdlib.TdApi\$CreatePrivateChat") { obj ->
+            setFieldIfPresent(obj, "userId", userId)
+            setFieldIfPresent(obj, "force", false)
+          } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build CreatePrivateChat")
+        val chatObj = sendAwait(createChatFn, timeoutMs = 10_000L).getOrElse { err ->
+          return TdOperationResult.Failure(code = 500, message = err.message ?: "Failed to open Saved Messages")
+        }
+        getLongField(chatObj, "id")
+          ?: return TdOperationResult.Failure(code = 500, message = "Saved Messages chat ID missing")
+      }
+
+    val collected = mutableListOf<TdSyncedCloudMessage>()
+    var fromMessageId = 0L
+    var safetyBatch = 0
+    val clampedTarget = limit.coerceIn(20, 200)
+    while (collected.size < clampedTarget && safetyBatch < 5) {
+      safetyBatch++
+      val batchFn =
+        instantiateTdObject("org.drinkless.tdlib.TdApi\$GetChatHistory") { obj ->
+          setFieldIfPresent(obj, "chatId", resolvedChatId)
+          setFieldIfPresent(obj, "fromMessageId", fromMessageId)
+          setFieldIfPresent(obj, "offset", 0)
+          setFieldIfPresent(obj, "limit", 50)
+          setFieldIfPresent(obj, "onlyLocal", false)
+        } ?: break
+      val messagesObj = sendAwait(batchFn, timeoutMs = 15_000L).getOrNull() ?: break
+      val messages = getFieldValue(messagesObj, "messages") as? Array<*> ?: break
+      if (messages.isEmpty()) break
+      var lastMsgIdInBatch = 0L
+      for (msg in messages) {
+        if (msg == null) continue
+        val msgId = getLongField(msg, "id") ?: 0L
+        if (msgId != 0L) lastMsgIdInBatch = msgId
+        parseSyncedCloudMessage(resolvedChatId, msg)?.let { collected.add(it) }
+      }
+      if (lastMsgIdInBatch == 0L || lastMsgIdInBatch == fromMessageId) break
+      fromMessageId = lastMsgIdInBatch
+    }
+    return TdOperationResult.Success(collected)
+  }
+
+  private fun parseSyncedCloudMessage(chatId: Long, msgObj: Any): TdSyncedCloudMessage? {
+    val messageId = getLongField(msgObj, "id") ?: return null
+    val dateSec = getIntField(msgObj, "date") ?: 0
+    val dateMillis = if (dateSec > 0) dateSec * 1000L else System.currentTimeMillis()
+    val content = getFieldValue(msgObj, "content") ?: return null
+    val caption =
+      getFieldValue(content, "caption")?.let { getStringField(it, "text") }.orEmpty()
+
+    return when (content.javaClass.simpleName) {
+      "MessageDocument" -> {
+        val doc = getFieldValue(content, "document") ?: return null
+        val tdFile = getFieldValue(doc, "document") ?: return null
+        val fileId = getIntField(tdFile, "id") ?: 0
+        val size = getLongField(tdFile, "size") ?: getLongField(tdFile, "expectedSize") ?: 0L
+        val fileName = getStringField(doc, "fileName")?.ifBlank { null } ?: "document_$messageId"
+        val mime = getStringField(doc, "mimeType")?.ifBlank { null } ?: "application/octet-stream"
+        val thumbFileId =
+          getFieldValue(doc, "thumbnail")?.let { getFieldValue(it, "file") }?.let { getIntField(it, "id") } ?: 0
+        TdSyncedCloudMessage(
+          chatId = chatId,
+          messageId = messageId,
+          telegramFileId = fileId,
+          thumbnailFileId = thumbFileId,
+          fileName = fileName,
+          mimeType = mime,
+          sizeBytes = size,
+          dateMillis = dateMillis,
+          caption = caption,
+        )
+      }
+      "MessagePhoto" -> {
+        val photo = getFieldValue(content, "photo") ?: return null
+        val sizes = getFieldValue(photo, "sizes") as? Array<*> ?: return null
+        val fullObj = sizes.lastOrNull()?.let { getFieldValue(it, "photo") } ?: return null
+        val thumbObj = sizes.firstOrNull()?.let { getFieldValue(it, "photo") }
+        val fileId = getIntField(fullObj, "id") ?: 0
+        val thumbId = thumbObj?.let { getIntField(it, "id") } ?: fileId
+        val size = getLongField(fullObj, "size") ?: getLongField(fullObj, "expectedSize") ?: 0L
+        TdSyncedCloudMessage(
+          chatId = chatId,
+          messageId = messageId,
+          telegramFileId = fileId,
+          thumbnailFileId = thumbId,
+          fileName = "Photo_$messageId.jpg",
+          mimeType = "image/jpeg",
+          sizeBytes = size,
+          dateMillis = dateMillis,
+          caption = caption,
+        )
+      }
+      "MessageVideo" -> {
+        val video = getFieldValue(content, "video") ?: return null
+        val tdFile = getFieldValue(video, "video") ?: return null
+        val fileId = getIntField(tdFile, "id") ?: 0
+        val size = getLongField(tdFile, "size") ?: getLongField(tdFile, "expectedSize") ?: 0L
+        val fileName = getStringField(video, "fileName")?.ifBlank { null } ?: "Video_$messageId.mp4"
+        val mime = getStringField(video, "mimeType")?.ifBlank { null } ?: "video/mp4"
+        val thumbFileId =
+          getFieldValue(video, "thumbnail")?.let { getFieldValue(it, "file") }?.let { getIntField(it, "id") } ?: 0
+        TdSyncedCloudMessage(
+          chatId = chatId,
+          messageId = messageId,
+          telegramFileId = fileId,
+          thumbnailFileId = thumbFileId,
+          fileName = fileName,
+          mimeType = mime,
+          sizeBytes = size,
+          dateMillis = dateMillis,
+          caption = caption,
+        )
+      }
+      "MessageAudio" -> {
+        val audio = getFieldValue(content, "audio") ?: return null
+        val tdFile = getFieldValue(audio, "audio") ?: return null
+        val fileId = getIntField(tdFile, "id") ?: 0
+        val size = getLongField(tdFile, "size") ?: getLongField(tdFile, "expectedSize") ?: 0L
+        val fileName = getStringField(audio, "fileName")?.ifBlank { null } ?: "Audio_$messageId.mp3"
+        val mime = getStringField(audio, "mimeType")?.ifBlank { null } ?: "audio/mpeg"
+        TdSyncedCloudMessage(
+          chatId = chatId,
+          messageId = messageId,
+          telegramFileId = fileId,
+          thumbnailFileId = 0,
+          fileName = fileName,
+          mimeType = mime,
+          sizeBytes = size,
+          dateMillis = dateMillis,
+          caption = caption,
+        )
+      }
+      "MessageAnimation" -> {
+        val anim = getFieldValue(content, "animation") ?: return null
+        val tdFile = getFieldValue(anim, "animation") ?: return null
+        val fileId = getIntField(tdFile, "id") ?: 0
+        val size = getLongField(tdFile, "size") ?: getLongField(tdFile, "expectedSize") ?: 0L
+        val fileName = getStringField(anim, "fileName")?.ifBlank { null } ?: "Animation_$messageId.mp4"
+        val mime = getStringField(anim, "mimeType")?.ifBlank { null } ?: "video/mp4"
+        val thumbFileId =
+          getFieldValue(anim, "thumbnail")?.let { getFieldValue(it, "file") }?.let { getIntField(it, "id") } ?: 0
+        TdSyncedCloudMessage(
+          chatId = chatId,
+          messageId = messageId,
+          telegramFileId = fileId,
+          thumbnailFileId = thumbFileId,
+          fileName = fileName,
+          mimeType = mime,
+          sizeBytes = size,
+          dateMillis = dateMillis,
+          caption = caption,
+        )
+      }
+      else -> null
+    }
+  }
+
   suspend fun uploadDocument(request: TdUploadRequest): TdOperationResult<TdUploadResult> {
     if (!isClientActive) {
       return TdOperationResult.Failure(
@@ -521,10 +788,25 @@ internal class TdLibJniDispatcher {
 
     val formattedCaption = createFormattedText(request.captionIndexJson.take(1024))
 
+    val inputThumbnail =
+      request.thumbnailPath?.takeIf { File(it).exists() && File(it).length() > 0L }?.let { thumbPath ->
+        val thumbFile =
+          instantiateTdObject("org.drinkless.tdlib.TdApi\$InputFileLocal") { obj ->
+            setFieldIfPresent(obj, "path", thumbPath)
+          }
+        if (thumbFile != null) {
+          instantiateTdObject("org.drinkless.tdlib.TdApi\$InputThumbnail") { obj ->
+            setFieldIfPresent(obj, "thumbnail", thumbFile)
+            setFieldIfPresent(obj, "width", request.thumbnailWidth.coerceAtLeast(0))
+            setFieldIfPresent(obj, "height", request.thumbnailHeight.coerceAtLeast(0))
+          }
+        } else null
+      }
+
     val documentContent =
       instantiateTdObject("org.drinkless.tdlib.TdApi\$InputMessageDocument") { obj ->
         setFieldIfPresent(obj, "document", inputFile)
-        setFieldIfPresent(obj, "thumbnail", null)
+        setFieldIfPresent(obj, "thumbnail", inputThumbnail)
         setFieldIfPresent(obj, "disableContentTypeDetection", true)
         setFieldIfPresent(obj, "caption", formattedCaption)
       } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build InputMessageDocument")
@@ -620,6 +902,40 @@ internal class TdLibJniDispatcher {
       downloadedFile.copyTo(destFile, overwrite = true)
     }
     return TdOperationResult.Success(destFile.absolutePath)
+  }
+
+  suspend fun downloadTdFileById(
+    telegramFileId: Int,
+    destinationPath: String,
+  ): TdOperationResult<String> {
+    if (!isClientActive || telegramFileId == 0) {
+      return TdOperationResult.Failure(code = 400, message = "Unavailable TDLib file ID")
+    }
+    val fn =
+      instantiateTdObject("org.drinkless.tdlib.TdApi\$DownloadFile") { obj ->
+        setFieldIfPresent(obj, "fileId", telegramFileId)
+        setFieldIfPresent(obj, "priority", 16)
+        setFieldIfPresent(obj, "offset", 0L)
+        setFieldIfPresent(obj, "limit", 0L)
+        setFieldIfPresent(obj, "synchronous", true)
+      } ?: return TdOperationResult.Failure(code = 500, message = "Failed to build DownloadFile")
+    val fileObj =
+      sendAwait(fn, timeoutMs = 25_000L).getOrElse { err ->
+        return TdOperationResult.Failure(code = 500, message = err.message ?: "Thumbnail download failed")
+      }
+    val localObj = getFieldValue(fileObj, "local")
+    val localPath = localObj?.let { getStringField(it, "path") }.orEmpty()
+    if (localPath.isBlank()) {
+      return TdOperationResult.Failure(code = 404, message = "Empty local path")
+    }
+    val downloadedFile = File(localPath)
+    val destFile = File(destinationPath)
+    if (downloadedFile.exists() && downloadedFile.length() > 0L) {
+      destFile.parentFile?.mkdirs()
+      downloadedFile.copyTo(destFile, overwrite = true)
+      return TdOperationResult.Success(destFile.absolutePath)
+    }
+    return TdOperationResult.Failure(code = 404, message = "Thumbnail file missing")
   }
 
   private suspend fun resolveSelfUserId(): Long? {
@@ -860,6 +1176,20 @@ internal class TdLibJniDispatcher {
         onError("Please sign in using your phone number or approve the session.")
       }
       "AuthorizationStateReady" -> {
+        runCatching {
+          val boolVal =
+            instantiateTdObject("org.drinkless.tdlib.TdApi\$OptionValueBoolean") { obj ->
+              setFieldIfPresent(obj, "value", true)
+            }
+          val setOpt =
+            boolVal?.let { v ->
+              instantiateTdObject("org.drinkless.tdlib.TdApi\$SetOption") { obj ->
+                setFieldIfPresent(obj, "name", "online")
+                setFieldIfPresent(obj, "value", v)
+              }
+            }
+          if (setOpt != null) sendRaw(setOpt) {}
+        }
         onAuthStateChanged(
           TdAuthorizationState.Ready(
             userId = cachedSelfUserId,

@@ -12,27 +12,45 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,11 +67,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.core.common.ByteFormatter
+import com.example.core.designsystem.iconForFile
+import com.example.domain.CloudFileItem
+import com.example.domain.SortDirection
+import com.example.domain.SortField
 import com.nexdrive.telegram.tdlib.TdChannelInfo
+import com.nexdrive.telegram.tdlib.TdChatSummary
+import com.nexdrive.telegram.tdlib.TdLogicalDriveType
+import java.io.File
 
 val cloudFolderPalette: List<Long> =
   listOf(
@@ -361,7 +391,7 @@ fun SelectPrivateChannelDialog(
         } else {
           LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
           ) {
             items(channels, key = { it.chatId }) { ch ->
               val isSelected = ch.chatId == selectedChatId
@@ -413,4 +443,403 @@ fun SelectPrivateChannelDialog(
       }
     },
   )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinkConversationBottomSheet(
+  conversations: List<TdChatSummary>,
+  activeDrive: TdLogicalDriveType,
+  selectedChatId: Long,
+  isLoading: Boolean,
+  onSelectConversation: (TdChatSummary) -> Unit,
+  onCreateChannel: () -> Unit,
+  onRefresh: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = stringResource(R.string.cloud_select_conversation_title),
+            style = MaterialTheme.typography.titleLarge,
+          )
+          Text(
+            text = stringResource(R.string.cloud_select_conversation_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        TextButton(onClick = onRefresh, enabled = !isLoading) {
+          Text(stringResource(R.string.files_refresh))
+        }
+      }
+
+      OutlinedButton(
+        onClick = onCreateChannel,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_create_channel_btn"),
+      ) {
+        Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.cloud_channel_create_title))
+      }
+
+      if (isLoading) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+          horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+          Spacer(modifier = Modifier.width(10.dp))
+          Text(stringResource(R.string.cloud_status_connecting), style = MaterialTheme.typography.bodyMedium)
+        }
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          items(conversations, key = { it.chatId }) { chat ->
+            val isSelected =
+              (chat.isSavedMessages && activeDrive == TdLogicalDriveType.SAVED_MESSAGES) ||
+                (!chat.isSavedMessages && activeDrive == TdLogicalDriveType.PRIVATE_CHANNEL && chat.chatId == selectedChatId)
+            val (typeIcon, typeLabel) =
+              when {
+                chat.isSavedMessages -> Icons.Outlined.BookmarkBorder to stringResource(R.string.cloud_chat_type_saved)
+                chat.isChannel -> Icons.Outlined.Forum to stringResource(R.string.cloud_chat_type_channel)
+                chat.isGroup -> Icons.Outlined.Group to stringResource(R.string.cloud_chat_type_group)
+                else -> Icons.Outlined.Person to (chat.kindLabel.ifBlank { stringResource(R.string.cloud_chat_type_private) })
+              }
+
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+              border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .clickable { onSelectConversation(chat) }
+                  .testTag("conversation_option_${chat.chatId}"),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Surface(
+                  shape = RoundedCornerShape(12.dp),
+                  color = MaterialTheme.colorScheme.surface,
+                  modifier = Modifier.size(40.dp),
+                ) {
+                  Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                      imageVector = typeIcon,
+                      contentDescription = null,
+                      tint = if (chat.isSavedMessages) Color(0xFF2563EB) else MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(20.dp),
+                    )
+                  }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = if (chat.isSavedMessages) stringResource(R.string.cloud_drive_saved_messages) else chat.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = typeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                if (isSelected) {
+                  Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+              }
+            }
+          }
+        }
+      }
+      Spacer(modifier = Modifier.height(16.dp))
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SortByBottomSheet(
+  currentField: SortField,
+  currentDirection: SortDirection,
+  onSelectSort: (SortField) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(
+        text = stringResource(R.string.sort_by_title),
+        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        modifier = Modifier.padding(bottom = 8.dp),
+      )
+
+      val options =
+        listOf(
+          SortField.DATE to R.string.files_sort_date,
+          SortField.NAME to R.string.files_sort_name,
+          SortField.SIZE to R.string.files_sort_size,
+          SortField.TYPE to R.string.files_sort_type,
+        )
+
+      options.forEach { (field, labelRes) ->
+        val selected = currentField == field
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .clip(RoundedCornerShape(14.dp))
+              .clickable { onSelectSort(field) }
+              .testTag("sort_option_${field.name.lowercase()}"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = stringResource(labelRes),
+              style =
+                MaterialTheme.typography.bodyLarge.copy(
+                  fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+              color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            if (selected) {
+              Icon(
+                imageVector =
+                  if (currentDirection == SortDirection.ASC) Icons.Outlined.ArrowUpward
+                  else Icons.Outlined.ArrowDownward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+      Spacer(modifier = Modifier.height(20.dp))
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UploadSourceBottomSheet(
+  isUploading: Boolean,
+  destinationLabel: String,
+  onPickMedia: () -> Unit,
+  onPickFiles: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(
+        text = stringResource(R.string.cloud_upload_sheet_title),
+        style = MaterialTheme.typography.titleLarge,
+      )
+      Text(
+        text = destinationLabel,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Button(
+        onClick = {
+          onDismiss()
+          onPickMedia()
+        },
+        enabled = !isUploading,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_sheet_upload_media"),
+      ) {
+        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.cloud_upload_photos_videos))
+      }
+      OutlinedButton(
+        onClick = {
+          onDismiss()
+          onPickFiles()
+        },
+        enabled = !isUploading,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_sheet_upload_files"),
+      ) {
+        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.cloud_upload_files))
+      }
+      Spacer(modifier = Modifier.height(16.dp))
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CloudFileDetailsSheet(
+  file: CloudFileItem,
+  thumbnailFile: File?,
+  localDownloadedFile: File?,
+  onDownload: () -> Unit,
+  onOpenLocal: () -> Unit,
+  onToggleFavorite: () -> Unit,
+  onDelete: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          modifier = Modifier.size(52.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            if (thumbnailFile != null) {
+              AsyncImage(
+                model = thumbnailFile,
+                contentDescription = file.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+              )
+            } else {
+              Icon(
+                imageVector = iconForFile(isDirectory = false, category = file.category),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+              )
+            }
+          }
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = file.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "${ByteFormatter.format(file.sizeBytes)} · ${ByteFormatter.formatTimestamp(file.updatedAtMillis)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+      if (localDownloadedFile != null) {
+        Button(
+          onClick = {
+            onDismiss()
+            onOpenLocal()
+          },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+        ) {
+          Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(stringResource(R.string.cloud_open_downloaded))
+        }
+      }
+
+      Button(
+        onClick = {
+          onDismiss()
+          onDownload()
+        },
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("cloud_detail_download_${file.id}"),
+      ) {
+        Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.cloud_download_action))
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        OutlinedButton(
+          onClick = {
+            onToggleFavorite()
+            onDismiss()
+          },
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+        ) {
+          Icon(
+            imageVector = if (file.isFavorite) Icons.Rounded.Star else Icons.Outlined.StarOutline,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text =
+              stringResource(
+                if (file.isFavorite) R.string.files_favorite_remove else R.string.files_favorite_add,
+              ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        OutlinedButton(
+          onClick = {
+            onDelete()
+            onDismiss()
+          },
+          shape = RoundedCornerShape(14.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+          modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+        ) {
+          Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(stringResource(R.string.files_action_delete))
+        }
+      }
+      Spacer(modifier = Modifier.height(16.dp))
+    }
+  }
 }

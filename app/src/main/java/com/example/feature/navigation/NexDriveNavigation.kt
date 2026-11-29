@@ -21,20 +21,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -53,11 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -67,6 +73,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.core.common.AppContainer
+import com.example.domain.CloudSummary
 import com.example.domain.FileCategory
 import com.example.feature.cloud.CloudScreen
 import com.example.feature.cloud.CloudViewModel
@@ -99,9 +106,9 @@ enum class TopLevelDestination(
 ) {
   HOME(NexDriveRoutes.ROUTE_HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
   FILES(NexDriveRoutes.ROUTE_FILES, R.string.nav_files, Icons.Filled.Folder, Icons.Outlined.Folder, "nav_files"),
-  CLOUD(NexDriveRoutes.ROUTE_CLOUD, R.string.nav_cloud, Icons.Filled.Cloud, Icons.Outlined.CloudQueue, "nav_cloud"),
+  CLOUD(NexDriveRoutes.ROUTE_CLOUD, R.string.nav_cloud, Icons.AutoMirrored.Filled.Send, Icons.AutoMirrored.Outlined.Send, "nav_cloud"),
   SEARCH(NexDriveRoutes.ROUTE_SEARCH, R.string.nav_search, Icons.Filled.Search, Icons.Outlined.Search, "nav_search"),
-  TOOLS(NexDriveRoutes.ROUTE_TOOLS, R.string.nav_tools, Icons.Filled.Build, Icons.Outlined.Build, "nav_tools"),
+  TOOLS(NexDriveRoutes.ROUTE_TOOLS, R.string.nav_tools, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_tools"),
 }
 
 @Composable
@@ -111,6 +118,19 @@ fun NexDriveShell(container: AppContainer) {
   val currentDestination = navBackStackEntry?.destination
   val currentRoute = currentDestination?.route
   val showPrimaryChrome = currentRoute != NexDriveRoutes.ROUTE_SETTINGS
+
+  val downloadsDirPath = remember {
+    container.storageInspector.workspaceRootDir.resolve("Downloads").absolutePath
+  }
+  val workspaceLabel = stringResource(R.string.files_workspace_name)
+  val downloadsLabel = stringResource(R.string.tool_downloads)
+
+  val cloudSummary by
+    container.cloudRepository
+      .observeCloudSummary()
+      .collectAsStateWithLifecycle(
+        initialValue = CloudSummary(0, 0, isNativeBinaryPresent = false, isAuthenticated = false),
+      )
 
   var pendingFilesCategory by remember { mutableStateOf<FileCategory?>(null) }
 
@@ -139,7 +159,7 @@ fun NexDriveShell(container: AppContainer) {
           cloudRepository = container.cloudRepository,
           preferencesRepository = container.preferencesRepository,
           storageRepository = container.storageRepository,
-          downloadsDirPath = container.storageInspector.workspaceRootDir.resolve("Downloads").absolutePath,
+          downloadsDirPath = downloadsDirPath,
         ),
     )
   val searchViewModel: SearchViewModel =
@@ -173,6 +193,12 @@ fun NexDriveShell(container: AppContainer) {
     }
   }
 
+  fun openDownloadsInFiles() {
+    pendingFilesCategory = null
+    filesViewModel.openDownloadsFolder(workspaceLabel, downloadsLabel, downloadsDirPath)
+    navigateTopLevel(NexDriveRoutes.ROUTE_FILES)
+  }
+
   BoxWithConstraints(
     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
   ) {
@@ -191,9 +217,11 @@ fun NexDriveShell(container: AppContainer) {
               selected = selected,
               onClick = { navigateTopLevel(dest.route) },
               icon = {
-                Icon(
-                  imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                  contentDescription = stringResource(dest.labelRes),
+                CloudTabIconWithStatus(
+                  dest = dest,
+                  selected = selected,
+                  isCloudConnected = cloudSummary.isAuthenticated,
+                  tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               },
               label = { Text(stringResource(dest.labelRes), maxLines = 1) },
@@ -210,7 +238,7 @@ fun NexDriveShell(container: AppContainer) {
           if (showPrimaryChrome) WindowInsets.statusBars else WindowInsets(0, 0, 0, 0),
       ) { innerPadding ->
         val bottomFloatingPadding =
-          if (!isExpandedScreen && showPrimaryChrome) PaddingValues(bottom = 96.dp)
+          if (!isExpandedScreen && showPrimaryChrome) PaddingValues(bottom = 94.dp)
           else PaddingValues(bottom = 16.dp)
 
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -231,6 +259,7 @@ fun NexDriveShell(container: AppContainer) {
                   pendingFilesCategory = category
                   navigateTopLevel(NexDriveRoutes.ROUTE_FILES)
                 },
+                onNavigateDownloads = ::openDownloadsInFiles,
                 onNavigateCloud = { navigateTopLevel(NexDriveRoutes.ROUTE_CLOUD) },
                 onNavigateSettings = { navController.navigate(NexDriveRoutes.ROUTE_SETTINGS) },
                 bottomContentPadding = bottomFloatingPadding,
@@ -262,6 +291,7 @@ fun NexDriveShell(container: AppContainer) {
               ToolsScreen(
                 viewModel = toolsViewModel,
                 onNavigateFiles = { navigateTopLevel(NexDriveRoutes.ROUTE_FILES) },
+                onNavigateDownloads = ::openDownloadsInFiles,
                 onNavigateSettings = { navController.navigate(NexDriveRoutes.ROUTE_SETTINGS) },
                 bottomContentPadding = bottomFloatingPadding,
               )
@@ -274,7 +304,6 @@ fun NexDriveShell(container: AppContainer) {
             }
           }
 
-          // Floating Bottom Navigation Bar for handheld screens
           androidx.compose.animation.AnimatedVisibility(
             visible = !isExpandedScreen && showPrimaryChrome,
             enter = fadeIn(),
@@ -283,6 +312,7 @@ fun NexDriveShell(container: AppContainer) {
           ) {
             FloatingBottomNavBar(
               currentRoute = currentRoute,
+              isCloudConnected = cloudSummary.isAuthenticated,
               onSelect = ::navigateTopLevel,
             )
           }
@@ -295,61 +325,99 @@ fun NexDriveShell(container: AppContainer) {
 @Composable
 private fun FloatingBottomNavBar(
   currentRoute: String?,
+  isCloudConnected: Boolean,
   onSelect: (String) -> Unit,
 ) {
   Surface(
     modifier =
       Modifier.fillMaxWidth()
         .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-    shape = RoundedCornerShape(28.dp),
+        .padding(horizontal = 18.dp, vertical = 12.dp),
+    shape = RoundedCornerShape(32.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    shadowElevation = 8.dp,
+    shadowElevation = 10.dp,
     tonalElevation = 4.dp,
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
-      horizontalArrangement = Arrangement.SpaceEvenly,
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
       TopLevelDestination.entries.forEach { dest ->
         val selected = currentRoute == dest.route
         val bg =
           if (selected) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.surface
+          else Color.Transparent
         val contentColor =
-          if (selected) MaterialTheme.colorScheme.onPrimary
-          else MaterialTheme.colorScheme.onSurfaceVariant
+          when {
+            selected -> MaterialTheme.colorScheme.onPrimary
+            dest == TopLevelDestination.CLOUD && isCloudConnected -> Color(0xFF2563EB)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+          }
 
-        Column(
+        Box(
           modifier =
-            Modifier.weight(1f)
+            Modifier.then(if (selected) Modifier.weight(1.45f) else Modifier.weight(1f))
+              .height(48.dp)
               .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(22.dp))
+              .clip(RoundedCornerShape(24.dp))
               .background(bg)
               .clickable { onSelect(dest.route) }
-              .padding(vertical = 8.dp, horizontal = 4.dp)
               .testTag(dest.testTag),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
+          contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-            contentDescription = stringResource(dest.labelRes),
-            tint = contentColor,
-            modifier = Modifier.size(20.dp),
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          Text(
-            text = stringResource(dest.labelRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 10.dp),
+          ) {
+            CloudTabIconWithStatus(
+              dest = dest,
+              selected = selected,
+              isCloudConnected = isCloudConnected,
+              tint = contentColor,
+            )
+            if (selected) {
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(dest.labelRes),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun CloudTabIconWithStatus(
+  dest: TopLevelDestination,
+  selected: Boolean,
+  isCloudConnected: Boolean,
+  tint: Color,
+) {
+  val label = stringResource(dest.labelRes)
+  Box(contentAlignment = Alignment.TopEnd) {
+    Icon(
+      imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+      contentDescription = label,
+      tint = tint,
+      modifier = Modifier.size(21.dp),
+    )
+    if (dest == TopLevelDestination.CLOUD && isCloudConnected) {
+      Box(
+        modifier =
+          Modifier.offset(x = 3.dp, y = (-2).dp)
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF16A34A)),
+      )
     }
   }
 }

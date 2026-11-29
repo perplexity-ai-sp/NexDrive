@@ -1,6 +1,9 @@
 package com.example.feature.search
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,13 +43,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.designsystem.AudioPlayerSheet
 import com.example.core.designsystem.FileDetailsBottomSheet
 import com.example.core.designsystem.FileNodeRow
 import com.example.core.designsystem.FilePreviewDialog
@@ -98,7 +107,7 @@ fun SearchScreen(
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { viewModel.submitSearch() }),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(99.dp),
         modifier = Modifier.fillMaxWidth().testTag("global_search_input"),
       )
 
@@ -137,55 +146,64 @@ fun SearchScreen(
         }
       }
 
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-          FilterChip(
-            selected = state.sizeFilter == SearchSizeFilter.ANY,
-            onClick = { viewModel.setSizeFilter(SearchSizeFilter.ANY) },
-            label = { Text(stringResource(R.string.search_filter_size_any)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sizeFilter == SearchSizeFilter.UNDER_1MB,
-            onClick = { viewModel.setSizeFilter(SearchSizeFilter.UNDER_1MB) },
-            label = { Text(stringResource(R.string.search_filter_size_small)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sizeFilter == SearchSizeFilter.BETWEEN_1_50MB,
-            onClick = { viewModel.setSizeFilter(SearchSizeFilter.BETWEEN_1_50MB) },
-            label = { Text(stringResource(R.string.search_filter_size_medium)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sizeFilter == SearchSizeFilter.OVER_50MB,
-            onClick = { viewModel.setSizeFilter(SearchSizeFilter.OVER_50MB) },
-            label = { Text(stringResource(R.string.search_filter_size_large)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sortField == SortField.DATE,
-            onClick = { viewModel.setSortField(SortField.DATE) },
-            label = { Text(stringResource(R.string.files_sort_date)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sortField == SortField.NAME,
-            onClick = { viewModel.setSortField(SortField.NAME) },
-            label = { Text(stringResource(R.string.files_sort_name)) },
-          )
-        }
-        item {
-          FilterChip(
-            selected = state.sortField == SortField.SIZE,
-            onClick = { viewModel.setSortField(SortField.SIZE) },
-            label = { Text(stringResource(R.string.files_sort_size)) },
-          )
+      if (hasActiveFilter) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          item {
+            FilterChip(
+              selected = state.sizeFilter == SearchSizeFilter.ANY,
+              onClick = { viewModel.setSizeFilter(SearchSizeFilter.ANY) },
+              label = { Text(stringResource(R.string.search_filter_size_any)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sizeFilter == SearchSizeFilter.UNDER_1MB,
+              onClick = { viewModel.setSizeFilter(SearchSizeFilter.UNDER_1MB) },
+              label = { Text(stringResource(R.string.search_filter_size_small)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sizeFilter == SearchSizeFilter.BETWEEN_1_50MB,
+              onClick = { viewModel.setSizeFilter(SearchSizeFilter.BETWEEN_1_50MB) },
+              label = { Text(stringResource(R.string.search_filter_size_medium)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sizeFilter == SearchSizeFilter.OVER_50MB,
+              onClick = { viewModel.setSizeFilter(SearchSizeFilter.OVER_50MB) },
+              label = { Text(stringResource(R.string.search_filter_size_large)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sortField == SortField.DATE,
+              onClick = { viewModel.setSortField(SortField.DATE) },
+              label = { Text(stringResource(R.string.files_sort_date)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sortField == SortField.NAME,
+              onClick = { viewModel.setSortField(SortField.NAME) },
+              label = { Text(stringResource(R.string.files_sort_name)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sortField == SortField.SIZE,
+              onClick = { viewModel.setSortField(SortField.SIZE) },
+              label = { Text(stringResource(R.string.files_sort_size)) },
+            )
+          }
+          item {
+            FilterChip(
+              selected = state.sortField == SortField.TYPE,
+              onClick = { viewModel.setSortField(SortField.TYPE) },
+              label = { Text(stringResource(R.string.files_sort_type)) },
+            )
+          }
         }
       }
     }
@@ -202,7 +220,7 @@ fun SearchScreen(
               end = 20.dp,
               bottom = bottomContentPadding.calculateBottomPadding() + 20.dp,
             ),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
+          verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
           if (state.recentSearches.isNotEmpty()) {
             item {
@@ -234,11 +252,39 @@ fun SearchScreen(
             }
           }
           item {
-            NexDriveStateCard(
-              icon = Icons.Outlined.Search,
-              title = stringResource(R.string.search_idle_title),
-              description = stringResource(R.string.search_idle_desc),
-            )
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(top = 56.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Box(
+                modifier =
+                  Modifier.size(72.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Search,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(32.dp),
+                )
+              }
+              Spacer(modifier = Modifier.height(16.dp))
+              Text(
+                text = stringResource(R.string.search_idle_simple_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = stringResource(R.string.search_idle_simple_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+              )
+            }
           }
         }
       }
@@ -268,7 +314,11 @@ fun SearchScreen(
               onClick = {
                 viewModel.onOpenFile(file)
                 viewModel.submitSearch()
-                selectedFile = file
+                if (!file.isDirectory && file.category == FileCategory.AUDIO) {
+                  viewModel.openPreview(file)
+                } else {
+                  selectedFile = file
+                }
               },
               onToggleFavorite = { viewModel.toggleFavorite(file) },
             )
@@ -295,11 +345,23 @@ fun SearchScreen(
   }
 
   state.previewState?.let { preview ->
-    FilePreviewDialog(
-      file = preview.file,
-      textContent = preview.textContent,
-      isLoadingText = preview.isLoadingText,
-      onDismiss = viewModel::dismissPreview,
-    )
+    if (preview.file.category == FileCategory.AUDIO) {
+      val playlist =
+        remember(state.results) {
+          state.results.filter { !it.isDirectory && it.category == FileCategory.AUDIO }
+        }
+      AudioPlayerSheet(
+        initialTrack = preview.file,
+        playlist = playlist,
+        onDismiss = viewModel::dismissPreview,
+      )
+    } else {
+      FilePreviewDialog(
+        file = preview.file,
+        textContent = preview.textContent,
+        isLoadingText = preview.isLoadingText,
+        onDismiss = viewModel::dismissPreview,
+      )
+    }
   }
 }

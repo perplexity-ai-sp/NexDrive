@@ -4,10 +4,12 @@ import android.net.Uri
 import com.nexdrive.telegram.tdlib.TdApiCredentials
 import com.nexdrive.telegram.tdlib.TdAuthorizationState
 import com.nexdrive.telegram.tdlib.TdChannelInfo
+import com.nexdrive.telegram.tdlib.TdChatSummary
 import com.nexdrive.telegram.tdlib.TdConnectionState
 import com.nexdrive.telegram.tdlib.TdLibDiagnostics
 import com.nexdrive.telegram.tdlib.TdLogicalDriveType
 import com.nexdrive.telegram.tdlib.TdOperationResult
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -113,7 +115,10 @@ interface CloudRepository {
     description: String = "NexDrive Private Cloud Storage",
   ): TdOperationResult<TdChannelInfo>
   suspend fun listPrivateChannels(): TdOperationResult<List<TdChannelInfo>>
+  suspend fun listAvailableConversations(): TdOperationResult<List<TdChatSummary>>
   suspend fun triggerManualSync(driveType: TdLogicalDriveType): TdOperationResult<Unit>
+  suspend fun toggleCloudFavorite(cloudFile: CloudFileItem)
+  fun cloudThumbnailFileFor(chatId: Long, messageId: Long): File
   suspend fun uploadContentUris(
     uris: List<Uri>,
     folderId: String,

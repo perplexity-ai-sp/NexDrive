@@ -58,6 +58,18 @@ interface TdLibClientBoundary {
 
   suspend fun listPrivateChannels(): TdOperationResult<List<TdChannelInfo>>
 
+  suspend fun listAvailableConversations(): TdOperationResult<List<TdChatSummary>>
+
+  suspend fun syncChatHistory(
+    targetChatId: Long,
+    limit: Int = 100,
+  ): TdOperationResult<List<TdSyncedCloudMessage>>
+
+  suspend fun downloadThumbnail(
+    telegramFileId: Int,
+    destinationPath: String,
+  ): TdOperationResult<String>
+
   suspend fun dispatchUpload(request: TdUploadRequest): TdOperationResult<String>
 
   suspend fun dispatchUploadDetailed(request: TdUploadRequest): TdOperationResult<TdUploadResult>
@@ -157,7 +169,17 @@ class DefaultTdLibClientBoundary(
         }
 
         val creds = activeCredentials!!
-        val systemLang = Locale.getDefault().language.takeIf { it.isNotBlank() } ?: "en"
+        val systemLang = Locale.getDefault().toLanguageTag().takeIf { it.isNotBlank() } ?: "en"
+        val rawManufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val rawModel = Build.MODEL?.trim().orEmpty()
+        val fullDeviceModel =
+          when {
+            rawModel.isNotEmpty() && rawManufacturer.isNotEmpty() &&
+              !rawModel.startsWith(rawManufacturer, ignoreCase = true) -> "$rawManufacturer $rawModel"
+            rawModel.isNotEmpty() -> rawModel
+            rawManufacturer.isNotEmpty() -> rawManufacturer
+            else -> "Android"
+          }
         val paramsConfig =
           TdLibParametersConfig(
             databaseDirectory = File(sessionRootDir, "tdlib_db").absolutePath,
@@ -165,7 +187,7 @@ class DefaultTdLibClientBoundary(
             apiId = creds.apiId,
             apiHash = creds.apiHash,
             systemLanguageCode = systemLang,
-            deviceModel = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android",
+            deviceModel = fullDeviceModel,
             systemVersion = Build.VERSION.RELEASE?.takeIf { it.isNotBlank() } ?: "14",
             applicationVersion = "NexDrive 1.0",
           )
@@ -540,6 +562,65 @@ class DefaultTdLibClientBoundary(
         )
       }
       jniDispatcher.listPrivateChannels()
+    }
+
+  override suspend fun listAvailableConversations(): TdOperationResult<List<TdChatSummary>> =
+    withContext(Dispatchers.IO) {
+      val nativeStatus = nativeLoader.inspectAndLoad()
+      if (!nativeStatus.isLoaded || _authorizationState.value !is TdAuthorizationState.Ready) {
+        return@withContext TdOperationResult.Failure(
+          code = 503,
+          message = "Connect Telegram first to browse conversations",
+          requiresNativeLibrary = !nativeStatus.isLoaded,
+        )
+      }
+      if (!nativeStatus.hasJavaBindings || !jniDispatcher.isClientActive) {
+        return@withContext TdOperationResult.Failure(
+          code = 501,
+          message = "TDLib client is not active",
+          requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+        )
+      }
+      jniDispatcher.listAvailableConversations()
+    }
+
+  override suspend fun syncChatHistory(
+    targetChatId: Long,
+    limit: Int,
+  ): TdOperationResult<List<TdSyncedCloudMessage>> =
+    withContext(Dispatchers.IO) {
+      val nativeStatus = nativeLoader.inspectAndLoad()
+      if (!nativeStatus.isLoaded || _authorizationState.value !is TdAuthorizationState.Ready) {
+        return@withContext TdOperationResult.Failure(
+          code = 503,
+          message = "Connect Telegram first to sync cloud files",
+          requiresNativeLibrary = !nativeStatus.isLoaded,
+        )
+      }
+      if (!nativeStatus.hasJavaBindings || !jniDispatcher.isClientActive) {
+        return@withContext TdOperationResult.Failure(
+          code = 501,
+          message = "TDLib client is not active",
+          requiresNativeLibrary = !nativeStatus.hasJavaBindings,
+        )
+      }
+      jniDispatcher.syncChatHistory(targetChatId = targetChatId, limit = limit)
+    }
+
+  override suspend fun downloadThumbnail(
+    telegramFileId: Int,
+    destinationPath: String,
+  ): TdOperationResult<String> =
+    withContext(Dispatchers.IO) {
+      val nativeStatus = nativeLoader.inspectAndLoad()
+      if (!nativeStatus.isLoaded || !nativeStatus.hasJavaBindings || !jniDispatcher.isClientActive) {
+        return@withContext TdOperationResult.Failure(
+          code = 503,
+          message = "TDLib client is not active",
+          requiresNativeLibrary = !nativeStatus.isLoaded || !nativeStatus.hasJavaBindings,
+        )
+      }
+      jniDispatcher.downloadTdFileById(telegramFileId = telegramFileId, destinationPath = destinationPath)
     }
 
   override suspend fun dispatchUpload(request: TdUploadRequest): TdOperationResult<String> {

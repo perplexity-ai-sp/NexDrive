@@ -186,6 +186,12 @@ class ToolsViewModel(
     }
   }
 
+  fun toggleShowHidden(enabled: Boolean) {
+    viewModelScope.launch {
+      preferencesRepository.setShowHiddenFiles(enabled)
+    }
+  }
+
   fun restoreTrashItem(itemId: String) {
     viewModelScope.launch { storageRepository.restoreTrashItem(itemId) }
   }
